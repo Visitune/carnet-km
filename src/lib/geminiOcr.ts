@@ -1,6 +1,10 @@
 // Lecture du compteur directement depuis le navigateur via l'API Gemini REST,
-// authentifiée avec le jeton OAuth de la connexion Google (scopé generative-language).
-// Aucune clé API : la connexion Google couvre Drive + Sheets + Gemini.
+// authentifiée avec le jeton OAuth de la connexion Google (scope cloud-platform
+// + en-tête x-goog-user-project). Aucune clé API : la connexion Google couvre
+// Drive + Sheets + Gemini. Si l'API est désactivée sur le projet, l'app
+// l'active elle-même (Service Usage) puis réessaie.
+
+import { ensureGoogleApis } from './googleWorkspace';
 
 export interface OdometerReading {
   found: boolean;
@@ -15,17 +19,21 @@ const QUOTA_PROJECT_ID = 'gen-lang-client-0533425409';
 
 const MODELS = ['gemini-3.5-flash-lite', 'gemini-2.5-flash-lite'];
 
+/** Erreur interne : l'API Gemini n'est pas activée sur le projet de quota. */
+class GeminiApiDisabledError extends Error {}
+
 interface ReadOptions {
   imageBase64: string;
   mimeType?: string;
   lastKnownKm?: number;
   expectedMinKm?: number;
   dashboardHint?: string;
-  /** Jeton OAuth (scopes drive.file + spreadsheets + generative-language). */
+  /** Jeton OAuth (scopes drive.file + spreadsheets + cloud-platform). */
   accessToken: string;
 }
 
-function buildPrompt(options: ReadOptions): string {  const hints: string[] = [];
+function buildPrompt(options: ReadOptions): string {
+  const hints: string[] = [];
   if (options.lastKnownKm && options.lastKnownKm > 0) {
     hints.push(
       `Le dernier kilométrage total connu de ce véhicule était autour de ${Math.round(
@@ -53,14 +61,10 @@ function buildPrompt(options: ReadOptions): string {  const hints: string[] = []
   ].join(' ');
 }
 
-export async function readOdometerImage(options: ReadOptions): Promise<OdometerReading> {
-  const accessToken = options.accessToken?.trim();
-  if (!accessToken) {
-    throw new Error(
-      'Session Google non disponible. Reconnectez-vous, ou saisissez le kilométrage manuellement.'
-    );
-  }
-
+async function attemptReading(
+  accessToken: string,
+  options: ReadOptions
+): Promise<OdometerReading> {
   const buildBody = () =>
     JSON.stringify({
       contents: [
@@ -115,9 +119,15 @@ export async function readOdometerImage(options: ReadOptions): Promise<OdometerR
 
   if (!response || !response.ok) {
     const status = response?.status ?? 0;
-    if (status === 403 && /PERMISSION_DENIED|has not been used|is disabled/i.test(lastError)) {
+    if (
+      status === 403 &&
+      /PERMISSION_DENIED|has not been used|is disabled|SERVICE_DISABLED/i.test(lastError)
+    ) {
+      throw new GeminiApiDisabledError(lastError);
+    }
+    if (status === 403 && /insufficient authentication scopes/i.test(lastError)) {
       throw new Error(
-        "L'API Gemini n'est pas encore activée sur votre projet Google. Voir la procédure dans le README (une seule fois). En attendant, saisissez le kilométrage manuellement."
+        'Autorisations Google incomplètes. Déconnectez-vous puis reconnectez-vous en cochant bien les 3 cases demandées (Drive, Sheets, Cloud).'
       );
     }
     if (status === 401) {
@@ -142,8 +152,29 @@ export async function readOdometerImage(options: ReadOptions): Promise<OdometerR
   return {
     found: Boolean(parsed.found),
     kilometers: Number(parsed.kilometers) || 0,
-    confidence: parsed.confidence === 'high' || parsed.confidence === 'medium' ? parsed.confidence : 'low',
+    confidence:
+      parsed.confidence === 'high' || parsed.confidence === 'medium' ? parsed.confidence : 'low',
     rawText: parsed.rawText || '',
     note: parsed.note || '',
   };
+}
+
+export async function readOdometerImage(options: ReadOptions): Promise<OdometerReading> {
+  const accessToken = options.accessToken?.trim();
+  if (!accessToken) {
+    throw new Error(
+      'Session Google non disponible. Reconnectez-vous, ou saisissez le kilométrage manuellement.'
+    );
+  }
+
+  try {
+    return await attemptReading(accessToken, options);
+  } catch (err: unknown) {
+    // Auto-réparation : API désactivée sur le projet → on l'active puis on réessaie
+    if (err instanceof GeminiApiDisabledError) {
+      await ensureGoogleApis(accessToken);
+      return await attemptReading(accessToken, options);
+    }
+    throw err;
+  }
 }

@@ -50,6 +50,65 @@ function formatPhotonAddress(props: PhotonFeature['properties']): string {
 }
 
 async function geocodeQuery(query: string, bias?: { lat: number; lng: number }): Promise<SuggestionItem[]> {
+  // 1) Base Adresse Nationale (api-adresse.data.gouv.fr) : adresses françaises
+  //    exactes au numéro de rue, gratuite, sans clé. Idéale pour une app FR.
+  // 2) Repli Photon/OpenStreetMap : international + lieux-dits, hameaux, POI.
+  try {
+    const banItems = await geocodeBan(query);
+    if (banItems.length > 0) return banItems;
+  } catch {
+    // BAN indisponible → on tente Photon
+  }
+  return geocodePhoton(query, bias);
+}
+
+interface BanFeature {
+  properties: {
+    label: string;
+    name?: string;
+    housenumber?: string;
+    street?: string;
+    postcode?: string;
+    city?: string;
+    context?: string;
+    type?: string;
+  };
+  geometry: { coordinates: [number, number] }; // [lon, lat]
+}
+
+async function geocodeBan(query: string): Promise<SuggestionItem[]> {
+  const params = new URLSearchParams({ q: query, limit: '6', autocomplete: '1' });
+  const res = await fetch(`https://api-adresse.data.gouv.fr/search/?${params.toString()}`);
+  if (!res.ok) {
+    throw new Error('BAN indisponible.');
+  }
+  const data = (await res.json()) as { features?: BanFeature[] };
+  const items: SuggestionItem[] = [];
+  for (const feature of data.features || []) {
+    const label = feature.properties.label;
+    if (!label) continue;
+    const [lon, lat] = feature.geometry.coordinates;
+    items.push({
+      id: `ban-${label}`,
+      mainText:
+        feature.properties.type === 'housenumber' || feature.properties.type === 'street'
+          ? [feature.properties.housenumber, feature.properties.street || feature.properties.name]
+              .filter(Boolean)
+              .join(' ')
+          : feature.properties.name || label,
+      secondaryText: [feature.properties.postcode, feature.properties.city, feature.properties.context
+        ? feature.properties.context.split(', ').slice(-1)[0]
+        : undefined]
+        .filter(Boolean)
+        .join(' '),
+      fullText: label,
+      location: { lat, lng: lon },
+    });
+  }
+  return items;
+}
+
+async function geocodePhoton(query: string, bias?: { lat: number; lng: number }): Promise<SuggestionItem[]> {
   const params = new URLSearchParams({ q: query, limit: '6', lang: 'fr' });
   if (bias) {
     params.set('lat', String(bias.lat));
