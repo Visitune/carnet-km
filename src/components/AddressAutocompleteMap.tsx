@@ -50,16 +50,28 @@ function formatPhotonAddress(props: PhotonFeature['properties']): string {
 }
 
 async function geocodeQuery(query: string, bias?: { lat: number; lng: number }): Promise<SuggestionItem[]> {
+  // Fusion de 2 sources gratuites et sans clé :
   // 1) Base Adresse Nationale (api-adresse.data.gouv.fr) : adresses françaises
-  //    exactes au numéro de rue, gratuite, sans clé. Idéale pour une app FR.
-  // 2) Repli Photon/OpenStreetMap : international + lieux-dits, hameaux, POI.
-  try {
-    const banItems = await geocodeBan(query);
-    if (banItems.length > 0) return banItems;
-  } catch {
-    // BAN indisponible → on tente Photon
+  //    exactes au numéro de rue.
+  // 2) Photon/OpenStreetMap : lieux-dits, hameaux, entreprises, international.
+  const [banRes, photonRes] = await Promise.allSettled([
+    geocodeBan(query),
+    geocodePhoton(query, bias),
+  ]);
+  const items = [
+    ...(banRes.status === 'fulfilled' ? banRes.value : []),
+    ...(photonRes.status === 'fulfilled' ? photonRes.value : []),
+  ];
+  const seen = new Set<string>();
+  const merged = items.filter((item) => {
+    if (seen.has(item.fullText)) return false;
+    seen.add(item.fullText);
+    return true;
+  });
+  if (merged.length === 0 && banRes.status === 'rejected' && photonRes.status === 'rejected') {
+    throw new Error('Service d’adresses momentanément indisponible.');
   }
-  return geocodePhoton(query, bias);
+  return merged;
 }
 
 interface BanFeature {
@@ -277,6 +289,10 @@ export const AddressAutocompleteMap: React.FC<AddressAutocompleteMapProps> = ({
           <label className="block text-xs font-semibold text-slate-700 mb-1.5">
             Adresse de la mission
           </label>
+          <p className="text-[11px] text-slate-500 mb-1.5">
+            Tape l'adresse exacte (n° + rue + ville). Pour un site précis non proposé (usine,
+            mairie…), saisis simplement son adresse complète puis valide.
+          </p>
           <div className="relative">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
