@@ -10,6 +10,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { ConfirmModal } from './components/ConfirmModal';
+import { AccessGate } from './components/AccessGate';
 import { HistoryView } from './components/HistoryView';
 import { MissionSheetModal, type MissionDraftInput } from './components/MissionSheetModal';
 import { MissionsView } from './components/MissionsView';
@@ -35,6 +36,7 @@ import {
 } from './lib/googleWorkspace';
 import { dataUrlToBlob } from './lib/imageUtils';
 import { computeMissionStats, getLatestOdometerKm } from './lib/tripStats';
+import { isUnlocked, isEmailAllowed } from './lib/accessControl';
 import type {
   ActiveTripDraft,
   AppTab,
@@ -135,12 +137,14 @@ type PendingMutation =
     };
 
 export default function App() {
+  const [unlocked, setUnlocked] = useState<boolean>(() => isUnlocked());
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
   const [needsAuth, setNeedsAuth] = useState(true);
   const [token, setToken] = useState<string | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
+  const [emailNotAllowed, setEmailNotAllowed] = useState(false);
 
   const [activeTab, setActiveTab] = useState<AppTab>('trip');
   const [workspace, setWorkspace] = useState<WorkspaceHandles | null>(null);
@@ -245,11 +249,26 @@ export default function App() {
   useEffect(() => {
     const unsubscribe = initAuth(
       (signedInUser, accessToken) => {
-        setUser(signedInUser);
-        setToken(accessToken);
-        setNeedsAuth(false);
-        setIsCheckingAuth(false);
-        void loadWorkspaceData(accessToken, { email: signedInUser.email });
+        void isEmailAllowed(signedInUser.email).then((allowed) => {
+          if (!allowed) {
+            clearAccessToken();
+            void logout();
+            setUser(null);
+            setToken(null);
+            setNeedsAuth(true);
+            setIsCheckingAuth(false);
+            setEmailNotAllowed(true);
+            setAuthNotice(
+              'Ce compte Google n’est pas autorisé à utiliser cette application.'
+            );
+            return;
+          }
+          setUser(signedInUser);
+          setToken(accessToken);
+          setNeedsAuth(false);
+          setIsCheckingAuth(false);
+          void loadWorkspaceData(accessToken, { email: signedInUser.email });
+        });
       },
       () => {
         setUser(null);
@@ -264,9 +283,20 @@ export default function App() {
   const handleLogin = async () => {
     setIsLoggingIn(true);
     setAuthNotice(null);
+    setEmailNotAllowed(false);
     try {
       const result = await googleSignIn();
       if (result) {
+        const allowed = await isEmailAllowed(result.user.email);
+        if (!allowed) {
+          await logout();
+          clearAccessToken();
+          setEmailNotAllowed(true);
+          setAuthNotice(
+            'Ce compte Google n’est pas autorisé à utiliser cette application.'
+          );
+          return;
+        }
         setToken(result.accessToken);
         setUser(result.user);
         setNeedsAuth(false);
@@ -565,6 +595,11 @@ export default function App() {
     [missions, trips]
   );
   const lastKnownKm = useMemo(() => getLatestOdometerKm(trips), [trips]);
+
+  // Verrou d'accès : écran de code avant toute autre vue
+  if (!unlocked) {
+    return <AccessGate onUnlock={() => setUnlocked(true)} />;
+  }
 
   if (isCheckingAuth) {
     return (

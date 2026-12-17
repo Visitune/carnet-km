@@ -63,6 +63,39 @@ La lecture du compteur utilise l'API Gemini **avec votre jeton OAuth** — aucun
 
 Un clic sur **Enable** et c'est fini. (Si vous déployez sous un autre projet Firebase, adaptez `project=` dans l'URL.)
 
+## 🔒 Sécurité & accès
+
+L'app est **privée** : un **code d'accès** est demandé avant toute utilisation, et une **liste blanche d'e-mails** peut restreindre les comptes Google autorisés.
+
+### Changer le code d'accès
+
+Le code n'est jamais stocké en clair (empreinte SHA-256 dans `src/lib/accessConfig.ts`) :
+
+```bash
+# 1. Calcule l'empreinte du nouveau code
+node -e "console.log(require('crypto').createHash('sha256').update('TON_NOUVEAU_CODE').digest('hex'))"
+
+# 2. Remplace ACCESS_CODE_SHA256 dans src/lib/accessConfig.ts, commit & push
+```
+
+### Restreindre les comptes Google autorisés
+
+Par défaut, tout compte Google avec le bon code peut se connecter (données isolées : chacun son Drive/Sheet). Pour autoriser uniquement certains comptes :
+
+```bash
+# Empreinte de chaque e-mail autorisé (minuscules)
+node -e "console.log(require('crypto').createHash('sha256').update('prenom.nom@gmail.com').digest('hex'))"
+```
+
+Ajoute les empreintes dans `ALLOWED_EMAIL_SHA256` (`src/lib/accessConfig.ts`), commit & push.
+
+### Ce que protège (ou non) ce verrou
+
+- ✅ Filtre les visiteurs occasionnels et les robots qui tomberaient sur l'URL
+- ✅ Protège ton **quota Gemini** d'un usage de masse
+- ⚠️ Le code tourne côté client : un expert pourrait le contourner. La protection réelle des **données** de chacun reste son compte Google — personne ne peut lire le Drive/Sheet d'un autre
+- ℹ️ Le mode « test » OAuth (max 100 comptes) limite aussi qui peut se connecter
+
 ## 💻 Développement local
 
 ```bash
