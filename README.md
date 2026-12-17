@@ -10,7 +10,7 @@ Photographiez votre compteur au départ et à l'arrivée : les kilomètres sont 
 
 ## ✨ Fonctionnalités
 
-- 📷 **Lecture photo du compteur** — l'IA lit les kilomètres sur votre photo (départ / arrivée)
+- 📷 **Lecture photo du compteur** — Gemini (Flash Lite) lit les kilomètres sur votre photo (départ / arrivée), directement depuis le navigateur
 - 🗺️ **Google Maps + autocomplétion** — adresses des missions avec carte intégrée
 - 📁 **Google Drive** — un dossier « Suivi Kilométrage » est créé automatiquement, les photos du compteur y sont rangées
 - 📊 **Google Sheets** — un classeur avec 2 onglets : **Trajets** (date, mission, km départ/arrivée, distance, liens photos) et **Missions** (nom, client, adresse)
@@ -39,15 +39,21 @@ git commit -m "Carnet Km — PWA prête pour GitHub Pages"
 gh repo create carnet-km --public --source=. --push
 ```
 
-### 2. Configurer la clé Google Maps
+### 2. Configurer les clés API
 
-Créez un secret de dépôt (Settings → Secrets and variables → Actions, ou en CLI) :
+Créez les secrets (Settings → Secrets and variables → Actions, ou en CLI) :
 
 ```bash
+# Google Maps : carte + autocomplétion des adresses
 gh secret set VITE_GOOGLE_MAPS_API_KEY --body "VOTRE_CLE_MAPS"
+
+# Gemini : lecture IA du compteur (photo → kilomètres)
+gh secret set VITE_GEMINI_API_KEY --body "VOTRE_CLE_GEMINI"
 ```
 
-> La clé est utilisée pour l'API Maps JavaScript + Places. Restreignez-la dans [Google Cloud Console](https://console.cloud.google.com/) aux domaines `https://votre-user.github.io/*`.
+> La clé Gemini est embarquée dans le bundle client (appel navigateur → Gemini en direct, sans serveur). Restreignez-la dans Google Cloud / AI Studio au domaine `https://visitune.github.io/*` et à l'API « Generative Language ».
+>
+> La clé Maps est utilisée pour l'API Maps JavaScript + Places. Restreignez-la dans [Google Cloud Console](https://console.cloud.google.com/) aux domaines `https://votre-user.github.io/*`.
 
 ### 3. Activer GitHub Pages
 

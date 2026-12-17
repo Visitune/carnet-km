@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { captureVideoFrame, compressImageFile, type CompressedImage } from '../lib/imageUtils';
 import type { CapturedOdometerPhoto, OcrOdometerResponse } from '../types';
+import { readOdometerImage } from '../lib/geminiOcr';
 
 const DASHBOARD_HINT_KEY = 'carnet_km_dashboard_hint_v1';
 
@@ -97,22 +98,13 @@ export const OdometerCaptureStep: React.FC<OdometerCaptureStepProps> = ({
     setPhotoMimeType(prepared.mimeType);
 
     try {
-      const res = await fetch('/api/ocr-odometer', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          imageBase64: prepared.ocrBase64,
-          mimeType: prepared.mimeType,
-          lastKnownKm: minExpectedKm ?? lastKnownKm,
-          expectedMinKm: minExpectedKm,
-          dashboardHint: dashboardHint.trim() || undefined,
-        }),
+      const payload = await readOdometerImage({
+        imageBase64: prepared.ocrBase64,
+        mimeType: prepared.mimeType,
+        lastKnownKm: minExpectedKm ?? lastKnownKm,
+        expectedMinKm: minExpectedKm,
+        dashboardHint: dashboardHint.trim() || undefined,
       });
-
-      const payload = (await res.json()) as OcrOdometerResponse & { error?: string };
-      if (!res.ok) {
-        throw new Error(payload.error || 'Erreur lors de la lecture du compteur.');
-      }
 
       setOcrResult(payload);
       if (payload.found && payload.kilometers > 0) {

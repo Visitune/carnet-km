@@ -28,10 +28,11 @@ jobs:
       - name: Installer les dépendances
         run: npm install
 
-      - name: Build (clé Google Maps injectée depuis les secrets)
+      - name: Build (clés API injectées depuis les secrets)
         run: npm run build
         env:
           VITE_GOOGLE_MAPS_API_KEY: ${{ secrets.VITE_GOOGLE_MAPS_API_KEY }}
+          VITE_GEMINI_API_KEY: ${{ secrets.VITE_GEMINI_API_KEY }}
 
       - name: Vérifier la présence des fichiers PWA
         run: |
