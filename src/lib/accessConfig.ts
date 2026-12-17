@@ -11,6 +11,6 @@
 //      node -e "console.log(require('crypto').createHash('sha256').update('prenom.nom@gmail.com').digest('hex'))"
 //    Liste vide = tout compte Google peut se connecter (avec le code d'accès).
 
-export const ACCESS_CODE_SHA256 = '781038164c87abbbeab9f2c3b958351849cb8b2b6ac6fea6db1ba781dc35fdec';
+export const ACCESS_CODE_SHA256 = 'fdf246aee7b054866485e0dac3a1b0fb096aff9d54751e376763d410aba4352a';
 
 export const ALLOWED_EMAIL_SHA256: string[] = [];
