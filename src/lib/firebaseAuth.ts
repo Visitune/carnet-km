@@ -15,9 +15,11 @@ const provider = new GoogleAuthProvider();
 provider.addScope('https://www.googleapis.com/auth/drive.file');
 provider.addScope('https://www.googleapis.com/auth/spreadsheets');
 // Lecture du compteur via Gemini API avec ce même jeton (pas de clé API nécessaire).
-// Le scope bare "generative-language" est refusé par le consentement Google
-// (invalid_scope) : la voie documentée est cloud-platform + x-goog-user-project.
-provider.addScope('https://www.googleapis.com/auth/cloud-platform');
+// Pièges documentés : le scope bare "generative-language" est refusé par le
+// consentement (invalid_scope) et "cloud-platform" est rejeté par l'endpoint
+// generativelanguage (ACCESS_TOKEN_SCOPE_INSUFFICIENT). Le scope qui fonctionne
+// et est accepté par le consentement est "generative-language.retriever".
+provider.addScope('https://www.googleapis.com/auth/generative-language.retriever');
 
 let isSigningIn = false;
 // In-memory cache ONLY for OAuth access token (never localStorage or sessionStorage)

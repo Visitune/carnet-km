@@ -470,8 +470,14 @@ export async function initializeWorkspace(
   accessToken: string,
   preferredSpreadsheetId?: string
 ): Promise<WorkspaceHandles> {
-  // Premier lancement : active Drive, Sheets et Gemini sur le projet (no-op si déjà fait)
-  await ensureGoogleApis(accessToken);
+  // Premier lancement : active Drive, Sheets et Gemini sur le projet.
+  // Best-effort : sans scope cloud-platform (jeton à scopes fins), l'activation
+  // automatique peut être refusée — l'API est normalement déjà activée.
+  try {
+    await ensureGoogleApis(accessToken);
+  } catch {
+    // L'erreur réelle remontera à l'appel Drive/Sheets/Gemini suivant
+  }
 
   const allSpreadsheets = await findAllSpreadsheets(accessToken);
 
