@@ -119,16 +119,29 @@ async function attemptReading(
 
   if (!response || !response.ok) {
     const status = response?.status ?? 0;
+    if (status === 403 && /insufficient authentication scopes/i.test(lastError)) {
+      // Diagnostic : quelles permissions porte réellement ce jeton ?
+      let scopes = 'inconnus';
+      try {
+        const info = await fetch(
+          `https://www.googleapis.com/oauth2/v3/tokeninfo?access_token=${accessToken}`
+        );
+        if (info.ok) {
+          const data = (await info.json()) as { scope?: string };
+          scopes = data.scope || 'inconnus';
+        }
+      } catch {
+        // Diagnostic best-effort uniquement
+      }
+      throw new Error(
+        `Jeton sans l'autorisation Cloud nécessaire à Gemini (scopes actuels : ${scopes}). Déconnectez-vous puis reconnectez-vous en cochant bien TOUTES les cases de l'écran d'autorisation Google.`
+      );
+    }
     if (
       status === 403 &&
-      /PERMISSION_DENIED|has not been used|is disabled|SERVICE_DISABLED/i.test(lastError)
+      /has not been used in project|is disabled|SERVICE_DISABLED/i.test(lastError)
     ) {
       throw new GeminiApiDisabledError(lastError);
-    }
-    if (status === 403 && /insufficient authentication scopes/i.test(lastError)) {
-      throw new Error(
-        'Autorisations Google incomplètes. Déconnectez-vous puis reconnectez-vous en cochant bien les 3 cases demandées (Drive, Sheets, Cloud).'
-      );
     }
     if (status === 401) {
       throw new Error(
