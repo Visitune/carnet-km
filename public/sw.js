@@ -1,5 +1,5 @@
 /* Carnet Km — service worker (PWA installable + mode hors-ligne de base) */
-const CACHE_VERSION = 'carnet-km-v1';
+const CACHE_VERSION = 'carnet-km-v2';
 const APP_SHELL = ['./', './index.html', './manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {
@@ -33,10 +33,11 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Navigation SPA : réseau d'abord, repli sur le shell en cache (hors-ligne)
+  // Navigation SPA : toujours revalider la page (sinon un déploiement peut
+  // rester invisible jusqu'à 10 min à cause du cache HTTP), repli sur le shell en cache
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request)
+      fetch(request, { cache: 'no-cache' })
         .then((response) => {
           const copy = response.clone();
           caches.open(CACHE_VERSION).then((cache) => cache.put('./index.html', copy));
