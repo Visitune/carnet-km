@@ -14,8 +14,10 @@ const auth = getAuth(app);
 const provider = new GoogleAuthProvider();
 provider.addScope('https://www.googleapis.com/auth/drive.file');
 provider.addScope('https://www.googleapis.com/auth/spreadsheets');
-// Lecture du compteur via Gemini API avec ce même jeton (pas de clé API nécessaire)
-provider.addScope('https://www.googleapis.com/auth/generative-language');
+// Lecture du compteur via Gemini API avec ce même jeton (pas de clé API nécessaire).
+// Le scope bare "generative-language" est refusé par le consentement Google
+// (invalid_scope) : la voie documentée est cloud-platform + x-goog-user-project.
+provider.addScope('https://www.googleapis.com/auth/cloud-platform');
 
 let isSigningIn = false;
 // In-memory cache ONLY for OAuth access token (never localStorage or sessionStorage)

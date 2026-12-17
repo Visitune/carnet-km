@@ -10,6 +10,9 @@ export interface OdometerReading {
   note: string;
 }
 
+// Projet de quota : indispensable avec un jeton OAuth (scope cloud-platform).
+const QUOTA_PROJECT_ID = 'gen-lang-client-0533425409';
+
 const MODELS = ['gemini-3.5-flash-lite', 'gemini-2.5-flash-lite'];
 
 interface ReadOptions {
@@ -94,6 +97,7 @@ export async function readOdometerImage(options: ReadOptions): Promise<OdometerR
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${accessToken}`,
+          'x-goog-user-project': QUOTA_PROJECT_ID,
         },
         body: buildBody(),
       }
