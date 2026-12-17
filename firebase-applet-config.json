@@ -1,11 +1,11 @@
 {
-  "projectId": "eminent-yen-420117",
-  "appId": "1:893083481004:web:568c8e1c70e9f36258c009",
-  "apiKey": "AIzaSyCN-Z5ycNiKw98K6L_STLHy0VDt291EtiE",
-  "authDomain": "eminent-yen-420117.firebaseapp.com",
-  "storageBucket": "eminent-yen-420117.firebasestorage.app",
-  "messagingSenderId": "893083481004",
+  "projectId": "gen-lang-client-0533425409",
+  "appId": "1:847648961794:web:757ba73ab9377f0ef2be1b",
+  "apiKey": "AIzaSyCd6lgq4D_s6cCQDVHPRfTuRAooJn2em70",
+  "authDomain": "gen-lang-client-0533425409.firebaseapp.com",
+  "storageBucket": "gen-lang-client-0533425409.firebasestorage.app",
+  "messagingSenderId": "847648961794",
   "measurementId": "",
-  "oAuthClientId": "893083481004-m2ans7beuv05s425dnsfksr3tgs8r057.apps.googleusercontent.com",
+  "oAuthClientId": "",
   "recaptchaSiteKey": ""
 }

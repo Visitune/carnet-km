@@ -59,7 +59,7 @@ Sans cette étape, la connexion Google échoue sur le site déployé (elle reste
 
 La lecture du compteur utilise l'API Gemini **avec votre jeton OAuth** — aucune clé API à créer ni secret à gérer :
 
-👉 [Activer l'API Generative Language](https://console.cloud.google.com/flows/enableapi?apiid=generativelanguage.googleapis.com&project=eminent-yen-420117)
+👉 [Activer l'API Generative Language](https://console.cloud.google.com/flows/enableapi?apiid=generativelanguage.googleapis.com&project=gen-lang-client-0533425409)
 
 Un clic sur **Enable** et c'est fini. (Si vous déployez sous un autre projet Firebase, adaptez `project=` dans l'URL.)
 
