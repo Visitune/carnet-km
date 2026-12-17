@@ -17,7 +17,9 @@ export async function sha256Hex(text: string): Promise<string> {
 
 export function isUnlocked(): boolean {
   try {
-    return localStorage.getItem(UNLOCK_KEY) === '1';
+    // Le drapeau stocke l'empreinte du code : changer le code verrouille
+    // automatiquement les appareils déjà déverrouillés.
+    return localStorage.getItem(UNLOCK_KEY) === ACCESS_CODE_SHA256;
   } catch {
     return false;
   }
@@ -27,7 +29,7 @@ export async function unlockWithCode(code: string): Promise<boolean> {
   const hash = await sha256Hex(code.trim());
   if (hash !== ACCESS_CODE_SHA256) return false;
   try {
-    localStorage.setItem(UNLOCK_KEY, '1');
+    localStorage.setItem(UNLOCK_KEY, ACCESS_CODE_SHA256);
   } catch {
     // Stockage indisponible : l'app fonctionnera tant que l'onglet est ouvert
   }
