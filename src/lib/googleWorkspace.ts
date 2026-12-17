@@ -1,8 +1,84 @@
 import type { Mission, TripRecord, WorkbookCandidate, WorkspaceHandles } from '../types';
+import firebaseConfig from '../../firebase-applet-config.json';
 
 const DRIVE_API = 'https://www.googleapis.com/drive/v3';
 const DRIVE_UPLOAD_API = 'https://www.googleapis.com/upload/drive/v3';
 const SHEETS_API = 'https://sheets.googleapis.com/v4/spreadsheets';
+
+// API Google requises par l'app. Avec le jeton OAuth (scope cloud-platform),
+// l'app peut les activer elle-même sur le projet au premier lancement :
+// plus aucune configuration manuelle pour l'utilisateur.
+const REQUIRED_GOOGLE_APIS = [
+  'drive.googleapis.com',
+  'sheets.googleapis.com',
+  'generativelanguage.googleapis.com',
+];
+
+async function isServiceEnabled(accessToken: string, service: string): Promise<boolean> {
+  const res = await fetch(
+    `https://serviceusage.googleapis.com/v1/projects/${firebaseConfig.projectId}/services/${service}`,
+    { headers: { Authorization: `Bearer ${accessToken}` } }
+  );
+  if (!res.ok) return false;
+  const data = (await res.json()) as { state?: string };
+  return data.state === 'ENABLED';
+}
+
+async function enableService(accessToken: string, service: string): Promise<void> {
+  const res = await fetch(
+    `https://serviceusage.googleapis.com/v1/projects/${firebaseConfig.projectId}/services/${service}:enable`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: '{}',
+    }
+  );
+  if (!res.ok) {
+    const detail = await res.text().catch(() => '');
+    throw new Error(
+      `Impossible d'activer automatiquement l'API ${service} (${res.status}). Activez-la manuellement dans Google Cloud Console. ${detail.slice(0, 140)}`
+    );
+  }
+  // L'activation est une opération longue : on attend la fin (≤ 20 s)
+  const operation = (await res.json()) as { name?: string; done?: boolean };
+  if (!operation.name || operation.done) return;
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    const opRes = await fetch(
+      `https://serviceusage.googleapis.com/v1/${operation.name}`,
+      { headers: { Authorization: `Bearer ${accessToken}` } }
+    );
+    if (!opRes.ok) return; // On laisse la suite du flow détecter un éventuel problème
+    const opData = (await opRes.json()) as { done?: boolean; error?: { message?: string } };
+    if (opData.done) {
+      if (opData.error?.message) {
+        throw new Error(`Activation de ${service} : ${opData.error.message}`);
+      }
+      return;
+    }
+  }
+}
+
+/**
+ * Active automatiquement les API Google nécessaires (Drive, Sheets, Gemini)
+ * sur le projet Firebase, au premier lancement de l'app.
+ */
+export async function ensureGoogleApis(accessToken: string): Promise<void> {
+  const states = await Promise.all(
+    REQUIRED_GOOGLE_APIS.map(async (service) => ({
+      service,
+      enabled: await isServiceEnabled(accessToken, service),
+    }))
+  );
+  const disabled = states.filter((s) => !s.enabled).map((s) => s.service);
+  if (disabled.length === 0) return;
+  for (const service of disabled) {
+    await enableService(accessToken, service);
+  }
+}
 
 const FOLDER_NAME = 'Suivi Kilométrage';
 const SPREADSHEET_NAME = 'Suivi Kilométrage - Carnet';
@@ -394,6 +470,9 @@ export async function initializeWorkspace(
   accessToken: string,
   preferredSpreadsheetId?: string
 ): Promise<WorkspaceHandles> {
+  // Premier lancement : active Drive, Sheets et Gemini sur le projet (no-op si déjà fait)
+  await ensureGoogleApis(accessToken);
+
   const allSpreadsheets = await findAllSpreadsheets(accessToken);
 
   let folder: DriveFileItem | null = null;
