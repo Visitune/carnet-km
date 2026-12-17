@@ -35,7 +35,9 @@ jobs:
         run: |
           test -f dist/manifest.webmanifest
           test -f dist/sw.js
-          test -f dist/icons/icon-192.png      - uses: actions/upload-pages-artifact@v3
+          test -f dist/icons/icon-192.png
+
+      - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
 
