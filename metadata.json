@@ -1,0 +1,6 @@
+{
+  "name": "Carnet Km",
+  "description": "Application mobile simple de suivi kilométrique avec lecture photo du compteur, localisation Google Maps et sauvegarde automatique dans Google Drive et Google Sheets.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
