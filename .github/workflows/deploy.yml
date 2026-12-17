@@ -28,19 +28,14 @@ jobs:
       - name: Installer les dépendances
         run: npm install
 
-      - name: Build (clés API injectées depuis les secrets)
+      - name: Build (aucun secret requis — tout passe par la connexion OAuth)
         run: npm run build
-        env:
-          VITE_GOOGLE_MAPS_API_KEY: ${{ secrets.VITE_GOOGLE_MAPS_API_KEY }}
-          VITE_GEMINI_API_KEY: ${{ secrets.VITE_GEMINI_API_KEY }}
 
       - name: Vérifier la présence des fichiers PWA
         run: |
           test -f dist/manifest.webmanifest
           test -f dist/sw.js
-          test -f dist/icons/icon-192.png
-
-      - uses: actions/upload-pages-artifact@v3
+          test -f dist/icons/icon-192.png      - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
 

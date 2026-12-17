@@ -107,7 +107,7 @@ export const MissionsView: React.FC<MissionsViewProps> = ({
                   : 'Aucun résultat pour cette recherche.'}
               </p>
               <p className="text-xs text-slate-500">
-                Ajoutez vos clients réguliers avec leur adresse Google Maps pour démarrer un trajet en un geste.
+                Ajoutez vos clients réguliers avec leur adresse pour démarrer un trajet en un geste.
               </p>
             </div>
           ) : (
@@ -193,7 +193,7 @@ export const MissionsView: React.FC<MissionsViewProps> = ({
             <>
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="text-xs font-semibold text-slate-500">Aperçu Google Maps</p>
+                  <p className="text-xs font-semibold text-slate-500">Aperçu carte</p>
                   <h3 className="text-base font-bold text-slate-900 truncate mt-0.5">
                     {previewMission.name}
                   </h3>
@@ -228,7 +228,7 @@ export const MissionsView: React.FC<MissionsViewProps> = ({
             </>
           ) : (
             <div className="py-10 text-center text-xs text-slate-500">
-              Sélectionnez une mission pour afficher sa localisation sur Google Maps.
+              Sélectionnez une mission pour afficher sa localisation sur la carte.
             </div>
           )}
         </div>

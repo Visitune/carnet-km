@@ -15,6 +15,7 @@ import {
 import { captureVideoFrame, compressImageFile, type CompressedImage } from '../lib/imageUtils';
 import type { CapturedOdometerPhoto, OcrOdometerResponse } from '../types';
 import { readOdometerImage } from '../lib/geminiOcr';
+import { getAccessToken } from '../lib/firebaseAuth';
 
 const DASHBOARD_HINT_KEY = 'carnet_km_dashboard_hint_v1';
 
@@ -98,12 +99,14 @@ export const OdometerCaptureStep: React.FC<OdometerCaptureStepProps> = ({
     setPhotoMimeType(prepared.mimeType);
 
     try {
+      const accessToken = (await getAccessToken()) || '';
       const payload = await readOdometerImage({
         imageBase64: prepared.ocrBase64,
         mimeType: prepared.mimeType,
         lastKnownKm: minExpectedKm ?? lastKnownKm,
         expectedMinKm: minExpectedKm,
         dashboardHint: dashboardHint.trim() || undefined,
+        accessToken,
       });
 
       setOcrResult(payload);

@@ -14,6 +14,8 @@ const auth = getAuth(app);
 const provider = new GoogleAuthProvider();
 provider.addScope('https://www.googleapis.com/auth/drive.file');
 provider.addScope('https://www.googleapis.com/auth/spreadsheets');
+// Lecture du compteur via Gemini API avec ce même jeton (pas de clé API nécessaire)
+provider.addScope('https://www.googleapis.com/auth/generative-language');
 
 let isSigningIn = false;
 // In-memory cache ONLY for OAuth access token (never localStorage or sessionStorage)

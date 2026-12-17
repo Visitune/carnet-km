@@ -1,7 +1,6 @@
-// Lecture du compteur directement depuis le navigateur via l'API Gemini REST.
-// Remplace l'ancien endpoint serveur /api/ocr-odometer (non disponible sur GitHub Pages).
-// La clé est injectée au build (VITE_GEMINI_API_KEY) et restreinte côté Google Cloud
-// (référent https://visitune.github.io/*) : elle ne fonctionne que depuis ce site.
+// Lecture du compteur directement depuis le navigateur via l'API Gemini REST,
+// authentifiée avec le jeton OAuth de la connexion Google (scopé generative-language).
+// Aucune clé API : la connexion Google couvre Drive + Sheets + Gemini.
 
 export interface OdometerReading {
   found: boolean;
@@ -11,8 +10,7 @@ export interface OdometerReading {
   note: string;
 }
 
-const MODEL = 'gemini-2.5-flash-lite';
-const ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`;
+const MODELS = ['gemini-3.5-flash-lite', 'gemini-2.5-flash-lite'];
 
 interface ReadOptions {
   imageBase64: string;
@@ -20,10 +18,11 @@ interface ReadOptions {
   lastKnownKm?: number;
   expectedMinKm?: number;
   dashboardHint?: string;
+  /** Jeton OAuth (scopes drive.file + spreadsheets + generative-language). */
+  accessToken: string;
 }
 
-function buildPrompt(options: ReadOptions): string {
-  const hints: string[] = [];
+function buildPrompt(options: ReadOptions): string {  const hints: string[] = [];
   if (options.lastKnownKm && options.lastKnownKm > 0) {
     hints.push(
       `Le dernier kilométrage total connu de ce véhicule était autour de ${Math.round(
@@ -52,17 +51,15 @@ function buildPrompt(options: ReadOptions): string {
 }
 
 export async function readOdometerImage(options: ReadOptions): Promise<OdometerReading> {
-  const apiKey = import.meta.env.VITE_GEMINI_API_KEY;
-  if (!apiKey) {
+  const accessToken = options.accessToken?.trim();
+  if (!accessToken) {
     throw new Error(
-      "Clé Gemini absente du build. Enregistrez la photo en saisissant le kilométrage manuellement."
+      'Session Google non disponible. Reconnectez-vous, ou saisissez le kilométrage manuellement.'
     );
   }
 
-  const response = await fetch(`${ENDPOINT}?key=${apiKey}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
+  const buildBody = () =>
+    JSON.stringify({
       contents: [
         {
           role: 'user',
@@ -84,13 +81,48 @@ export async function readOdometerImage(options: ReadOptions): Promise<OdometerR
         temperature: 0,
         responseMimeType: 'application/json',
       },
-    }),
-  });
+    });
 
-  if (!response.ok) {
+  let response: Response | null = null;
+  let lastError = '';
+
+  for (const model of MODELS) {
+    response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: buildBody(),
+      }
+    );
+
+    if (response.ok) break;
+
     const detail = await response.text().catch(() => '');
+    lastError = detail;
+
+    // Modèle indisponible sur ce compte → essaie le suivant
+    if (response.status === 404) continue;
+    break;
+  }
+
+  if (!response || !response.ok) {
+    const status = response?.status ?? 0;
+    if (status === 403 && /PERMISSION_DENIED|has not been used|is disabled/i.test(lastError)) {
+      throw new Error(
+        "L'API Gemini n'est pas encore activée sur votre projet Google. Voir la procédure dans le README (une seule fois). En attendant, saisissez le kilométrage manuellement."
+      );
+    }
+    if (status === 401) {
+      throw new Error(
+        'Session Google expirée. Reconnectez-vous, ou saisissez le kilométrage manuellement.'
+      );
+    }
     throw new Error(
-      `Lecture du compteur indisponible (${response.status}). Saisissez le kilométrage manuellement. ${detail.slice(0, 160)}`
+      `Lecture du compteur indisponible (${status}). Saisissez le kilométrage manuellement. ${lastError.slice(0, 160)}`
     );
   }
 

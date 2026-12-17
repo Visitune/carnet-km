@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { APIProvider } from '@vis.gl/react-google-maps';
 import type { User } from 'firebase/auth';
 import {
   CheckCircle2,
@@ -136,8 +135,6 @@ type PendingMutation =
     };
 
 export default function App() {
-  const [quotaExceeded, setQuotaExceeded] = useState(false);
-
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
   const [needsAuth, setNeedsAuth] = useState(true);
   const [token, setToken] = useState<string | null>(null);
@@ -167,13 +164,6 @@ export default function App() {
 
   const workspaceInitPromiseRef = useRef<Promise<WorkspaceHandles | null> | null>(null);
   const lastSyncMsRef = useRef<number>(0);
-
-  // Listen for Google Maps quota / auth events
-  useEffect(() => {
-    const handler = () => setQuotaExceeded(true);
-    window.addEventListener('gmp-quota-exceeded', handler);
-    return () => window.removeEventListener('gmp-quota-exceeded', handler);
-  }, []);
 
   // Auto-dismiss toast
   useEffect(() => {
@@ -576,29 +566,9 @@ export default function App() {
   );
   const lastKnownKm = useMemo(() => getLatestOdometerKm(trips), [trips]);
 
-  const mapsApiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || '';
-
-  const quotaBanner = quotaExceeded ? (
-    <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
-      <span>
-        Google Maps Platform quota reached. If you are the app owner, visit{' '}
-        <a
-          href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="underline font-semibold text-amber-950 hover:text-amber-800"
-        >
-          maps developer site
-        </a>{' '}
-        for instructions to update your account.
-      </span>
-    </div>
-  ) : null;
-
   if (isCheckingAuth) {
     return (
       <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center gap-3">
-        {quotaBanner}
         <Loader2 className="w-7 h-7 animate-spin text-blue-700" />
         <p className="text-sm font-medium text-slate-600">Vérification de votre session...</p>
       </div>
@@ -607,14 +577,11 @@ export default function App() {
 
   if (needsAuth) {
     return (
-      <>
-        {quotaBanner}
-        <SignedOutLanding
-          onSignIn={() => void handleLogin()}
-          isSigningIn={isLoggingIn}
-          notice={authNotice}
-        />
-      </>
+      <SignedOutLanding
+        onSignIn={() => void handleLogin()}
+        isSigningIn={isLoggingIn}
+        notice={authNotice}
+      />
     );
   }
 
@@ -703,11 +670,8 @@ export default function App() {
   const confirmConfig = getConfirmModalConfig();
 
   return (
-    <APIProvider apiKey={mapsApiKey} language="fr" region="FR">
-      <div className="min-h-screen bg-slate-50 flex flex-col">
-        {quotaBanner}
-
-        {/* Top Bar Contract: 3 clean zones separated by gap-8 */}
+    <div className="min-h-screen bg-slate-50 flex flex-col">
+      {/* Top Bar Contract: 3 clean zones separated by gap-8 */}
         <header className="sticky top-0 z-30 h-14 bg-white/90 backdrop-blur-md border-b border-slate-200 px-4 sm:px-6 flex items-center justify-between gap-8">
           <button
             type="button"
@@ -990,6 +954,5 @@ export default function App() {
           />
         )}
       </div>
-    </APIProvider>
   );
 }

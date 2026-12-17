@@ -35,7 +35,7 @@ export const SignedOutLanding: React.FC<SignedOutLandingProps> = ({
             <div>
               <p className="text-sm font-semibold text-slate-900">Missions géolocalisées</p>
               <p className="text-xs text-slate-600 mt-0.5">
-                Trouvez instantanément l&apos;adresse client avec Google Maps et réutilisez vos missions.
+                Trouvez instantanément l&apos;adresse client grâce à l&apos;autocomplétion et réutilisez vos missions.
               </p>
             </div>
           </div>
