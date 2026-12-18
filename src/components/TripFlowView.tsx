@@ -100,8 +100,8 @@ export const TripFlowView: React.FC<TripFlowViewProps> = ({
       baseDistance !== null ? (isRoundTrip ? baseDistance * 2 : baseDistance) : null;
 
     return (
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        <div className="lg:col-span-5 bg-white border border-slate-200 rounded-2xl p-5 space-y-4">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start min-w-0">
+        <div className="lg:col-span-5 min-w-0 bg-white border border-slate-200 rounded-2xl p-5 space-y-4">
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="text-xs font-semibold text-blue-700">
@@ -110,9 +110,10 @@ export const TripFlowView: React.FC<TripFlowViewProps> = ({
               <h2 className="text-xl font-bold text-slate-900 mt-0.5">
                 {activeTrip.mission.name}
               </h2>
-              <p className="text-xs text-slate-600 mt-1">
+              <p className="text-xs font-semibold text-slate-600 mt-1 truncate">
                 {activeTrip.mission.client}
-                <span aria-hidden="true"> · </span>
+              </p>
+              <p className="text-[11px] text-slate-500 truncate">
                 {activeTrip.mission.address}
               </p>
             </div>
@@ -172,7 +173,7 @@ export const TripFlowView: React.FC<TripFlowViewProps> = ({
           </div>
         </div>
 
-        <div className="lg:col-span-7 space-y-4">
+        <div className="lg:col-span-7 min-w-0 space-y-4">
           {!arrivalCaptured ? (
             <OdometerCaptureStep
               phase="end"
@@ -317,8 +318,8 @@ export const TripFlowView: React.FC<TripFlowViewProps> = ({
 
   // No active trip -> Choose mission + start odometer photo
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-      <div className="lg:col-span-6 bg-white border border-slate-200 rounded-2xl p-5 space-y-4">
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start min-w-0">
+      <div className="lg:col-span-6 min-w-0 bg-white border border-slate-200 rounded-2xl p-5 space-y-4">
         <div className="flex items-center justify-between gap-3">
           <div>
             <h2 className="text-lg font-bold text-slate-900">1. Choisir une mission</h2>
@@ -388,14 +389,16 @@ export const TripFlowView: React.FC<TripFlowViewProps> = ({
                 >
                   <div className="min-w-0">
                     <p className="text-sm font-semibold truncate">{mission.name}</p>
-                    <p className="text-xs text-slate-500 truncate mt-0.5">
+                    <p className="text-xs font-semibold text-slate-600 truncate mt-0.5">
                       {mission.client}
-                      <span aria-hidden="true"> · </span>
+                    </p>
+                    <p className="text-[11px] text-slate-500 truncate mt-0.5">
                       {mission.address}
                     </p>
                     {stats && stats.tripCount > 0 && (
                       <p className="text-[11px] font-mono tabular-nums text-slate-400 mt-0.5">
                         {stats.tripCount} {stats.tripCount > 1 ? 'trajets' : 'trajet'}
+                        {` · ${stats.totalKm.toLocaleString('fr-FR')} km au total`}
                         {stats.currentMonthKm > 0
                           ? ` · ${stats.currentMonthKm.toLocaleString('fr-FR')} km ce mois`
                           : ''}
@@ -414,7 +417,7 @@ export const TripFlowView: React.FC<TripFlowViewProps> = ({
         )}
       </div>
 
-      <div className="lg:col-span-6 space-y-4">
+      <div className="lg:col-span-6 min-w-0 space-y-4">
         {selectedMission ? (
           <>
             <div className="bg-white border border-slate-200 rounded-2xl p-4 flex items-center justify-between gap-3">
@@ -423,9 +426,10 @@ export const TripFlowView: React.FC<TripFlowViewProps> = ({
                 <p className="text-sm font-bold text-slate-900 truncate mt-0.5">
                   {selectedMission.name}
                 </p>
-                <p className="text-xs text-slate-500 truncate">
+                <p className="text-xs font-semibold text-slate-600 truncate">
                   {selectedMission.client}
-                  <span aria-hidden="true"> · </span>
+                </p>
+                <p className="text-[11px] text-slate-500 truncate">
                   {selectedMission.address}
                 </p>
               </div>

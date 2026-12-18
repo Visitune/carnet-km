@@ -68,7 +68,7 @@ export const MissionsView: React.FC<MissionsViewProps> = ({
         <div>
           <h2 className="text-xl font-bold text-slate-900">Missions enregistrées</h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Classées par utilisation récente · Synchronisées avec l&apos;onglet Missions.
+            Vos lieux habituels, prêts à relancer en un geste.
           </p>
         </div>
         <button
@@ -81,8 +81,8 @@ export const MissionsView: React.FC<MissionsViewProps> = ({
         </button>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        <div className="lg:col-span-7 bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-4">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start min-w-0">
+        <div className="lg:col-span-7 min-w-0 bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-4">
           <div className="relative">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
@@ -131,9 +131,10 @@ export const MissionsView: React.FC<MissionsViewProps> = ({
                         <p className="text-sm font-bold text-slate-900 truncate">
                           {mission.name}
                         </p>
-                        <p className="text-xs text-slate-600 mt-0.5 truncate">
+                        <p className="text-xs font-semibold text-slate-600 mt-0.5 truncate">
                           {mission.client}
-                          <span aria-hidden="true"> · </span>
+                        </p>
+                        <p className="text-[11px] text-slate-500 mt-0.5 truncate">
                           {mission.address}
                         </p>
                         {stats && stats.tripCount > 0 && (
@@ -188,7 +189,7 @@ export const MissionsView: React.FC<MissionsViewProps> = ({
           )}
         </div>
 
-        <div className="lg:col-span-5 bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-3">
+        <div className="lg:col-span-5 min-w-0 bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-3">
           {previewMission ? (
             <>
               <div className="flex items-start justify-between gap-3">
@@ -197,7 +198,10 @@ export const MissionsView: React.FC<MissionsViewProps> = ({
                   <h3 className="text-base font-bold text-slate-900 truncate mt-0.5">
                     {previewMission.name}
                   </h3>
-                  <p className="text-xs text-slate-600 mt-0.5">
+                  <p className="text-xs font-semibold text-slate-600 mt-0.5">
+                    {previewMission.client}
+                  </p>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
                     {previewMission.address}
                   </p>
                 </div>

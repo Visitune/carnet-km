@@ -780,7 +780,7 @@ export default function App() {
   const confirmConfig = getConfirmModalConfig();
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col">
+    <div className="min-h-screen overflow-x-hidden bg-slate-50 flex flex-col">
       {/* Top Bar Contract: 3 clean zones separated by gap-8 */}
         <header className="sticky top-0 z-30 h-14 bg-white/90 backdrop-blur-md border-b border-slate-200 px-4 sm:px-6 flex items-center justify-between gap-8">
           <button
@@ -801,7 +801,7 @@ export default function App() {
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Trajet
+              Nouveau trajet
             </button>
             <button
               type="button"
@@ -823,7 +823,7 @@ export default function App() {
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Historique
+              Mes trajets
             </button>
           </nav>
 
@@ -1012,7 +1012,7 @@ export default function App() {
             }`}
           >
             <Navigation className="w-5 h-5" />
-            <span className="text-[11px] font-semibold mt-0.5">Trajet</span>
+            <span className="text-[11px] font-semibold mt-0.5">Nouveau</span>
           </button>
 
           <button
@@ -1034,7 +1034,7 @@ export default function App() {
             }`}
           >
             <History className="w-5 h-5" />
-            <span className="text-[11px] font-semibold mt-0.5">Historique</span>
+            <span className="text-[11px] font-semibold mt-0.5">Mes trajets</span>
           </button>
         </nav>
 

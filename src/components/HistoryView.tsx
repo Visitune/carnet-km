@@ -493,12 +493,12 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   };
 
   return (
-    <div className="space-y-5">
+    <div className="min-w-0 space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl font-bold text-slate-900">Historique</h2>
+          <h2 className="text-xl font-bold text-slate-900">Mes trajets</h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Regroupement par mission, puis par année, mois et jour. Recherche par date, export CSV.
+            Vos trajets regroupés par mission et client. Recherche par date ou commentaire.
           </p>
         </div>
 
@@ -551,7 +551,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
       </div>
 
       {/* KPI Totals */}
-      <div className={`grid gap-3.5 ${kmRateEur > 0 ? 'grid-cols-3' : 'grid-cols-2'}`}>
+      <div className={`grid gap-3.5 ${kmRateEur > 0 ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-2'}`}>
         <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5">
           <p className="text-xs text-slate-500">
             {hasActiveFilters ? 'Total (sélection)' : 'Total parcouru'}
