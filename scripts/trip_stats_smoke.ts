@@ -6,6 +6,7 @@ import {
   buildDateSearchText,
   normalizeText,
   sortTripsByDateDesc,
+  computeMissionStats,
 } from '../src/lib/tripStats';
 import { formatSheetSerialDate } from '../src/lib/googleWorkspace';
 import type { TripRecord } from '../src/types';
@@ -94,6 +95,19 @@ check('total de la mission B uniquement', sections[1].totalKm, 10);
 check('client de chaque section', sections.map((s) => s.client), ['Client A', 'Client B']);
 check('mois dans la section A', sections[0].months.length, 1);
 check('total du mois de la section A', sections[0].months[0].totalKm, 90);
+
+// Deux missions peuvent avoir le même nom mais des clients/adresses différents.
+const duplicateNameMissions = [
+  { id: 'm-a', name: 'IFS', client: 'Client A', address: 'Adresse A', placeId: '', createdAt: '' },
+  { id: 'm-b', name: 'IFS', client: 'Client B', address: 'Adresse B', placeId: '', createdAt: '' },
+];
+const duplicateNameTrips: TripRecord[] = [
+  { id: 'd-a', date: '18/12/2026 10:00', missionName: 'IFS', client: 'Client A', address: 'Adresse A', startKm: 0, endKm: 100, distanceKm: 100, startPhotoUrl: '', endPhotoUrl: '' },
+  { id: 'd-b', date: '18/12/2026 11:00', missionName: 'IFS', client: 'Client B', address: 'Adresse B', startKm: 100, endKm: 250, distanceKm: 150, startPhotoUrl: '', endPhotoUrl: '' },
+];
+const duplicateNameStats = computeMissionStats(duplicateNameMissions, duplicateNameTrips);
+check('missions homonymes séparées par client/adresse', duplicateNameStats['m-a'].totalKm, 100);
+check('seconde mission homonyme séparée', duplicateNameStats['m-b'].totalKm, 150);
 
 if (failures > 0) {
   console.log(`\n${failures} test(s) en échec`);

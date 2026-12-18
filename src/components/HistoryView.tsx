@@ -20,6 +20,7 @@ import {
   groupTripsByMission,
   groupTripsByMonth,
   groupTripsByYear,
+  missionKeyFromTrip,
   normalizeText,
   tripYearKey,
 } from '../lib/tripStats';
@@ -128,12 +129,17 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   }, [selectedYear]);
 
   // Available mission names for quick filtering
-  const uniqueMissionNames = useMemo(() => {
-    const names = new Set<string>();
+  const uniqueMissionFilters = useMemo(() => {
+    const filters = new Map<string, string>();
     for (const t of trips) {
-      if (t.missionName.trim()) names.add(t.missionName.trim());
+      if (t.missionName.trim()) {
+        const label = t.client.trim()
+          ? `${t.missionName.trim()} · ${t.client.trim()}`
+          : t.missionName.trim();
+        filters.set(missionKeyFromTrip(t), label);
+      }
     }
-    return Array.from(names).sort((a, b) => a.localeCompare(b, 'fr'));
+    return Array.from(filters.entries()).sort((a, b) => a[1].localeCompare(b[1], 'fr'));
   }, [trips]);
 
   // Années disponibles pour la barre de sélection (tous trajets)
@@ -191,7 +197,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
         : groups.filter((g) => g.monthKey === selectedMonth);
     const sections = groupTripsByMission(monthKept.flatMap((g) => g.trips));
     if (selectedMissionFilter === 'all') return sections;
-    return sections.filter((s) => s.missionName.trim() === selectedMissionFilter);
+    return sections.filter((s) => s.missionKey === selectedMissionFilter);
   }, [filteredTrips, selectedYear, selectedMonth, selectedMissionFilter]);
 
   const visibleTripsFlat = useMemo(
@@ -802,9 +808,9 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
             className="min-h-[44px] px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-blue-600 sm:max-w-[220px]"
           >
             <option value="all">Toutes les missions</option>
-            {uniqueMissionNames.map((name) => (
-              <option key={name} value={name}>
-                {name}
+            {uniqueMissionFilters.map(([key, label]) => (
+              <option key={key} value={key}>
+                {label}
               </option>
             ))}
           </select>

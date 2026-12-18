@@ -44,6 +44,23 @@ export interface MissionUsageStats {
   lastTripDateLabel: string;
 }
 
+function cleanMissionName(value: string): string {
+  return value.replace(/\s*\(Aller-Retour\)$/i, '').trim();
+}
+
+/** Identité métier d'une mission : deux missions peuvent partager le même nom. */
+export function missionKey(name: string, client: string, address: string): string {
+  return [cleanMissionName(name), client, address].map((value) => normalizeText(value)).join('::');
+}
+
+export function missionKeyFromTrip(trip: Pick<TripRecord, 'missionName' | 'client' | 'address'>): string {
+  return missionKey(trip.missionName, trip.client, trip.address);
+}
+
+export function missionKeyFromMission(mission: Pick<Mission, 'name' | 'client' | 'address'>): string {
+  return missionKey(mission.name, mission.client, mission.address);
+}
+
 const MONTH_NAMES_FR = [
   'Janvier',
   'Février',
@@ -324,7 +341,7 @@ export function groupTripsByMonth(trips: TripRecord[]): MonthlyTripGroup[] {
 
     const missionBuckets: Record<string, MissionMonthSummary> = {};
     for (const t of monthTrips) {
-      const mKey = `${t.missionName.toLowerCase()}::${t.client.toLowerCase()}`;
+      const mKey = missionKeyFromTrip(t);
       if (!missionBuckets[mKey]) {
         missionBuckets[mKey] = {
           missionName: t.missionName,
@@ -365,14 +382,14 @@ export interface MissionTripSection {
 }
 
 /**
- * Regroupe les trajets par mission (nom + client). Chaque section porte SON
+ * Regroupe les trajets par mission (nom + client + adresse). Chaque section porte SON
  * propre total, triée par activité la plus récente. À l'intérieur : mois, jours.
  */
 export function groupTripsByMission(trips: TripRecord[]): MissionTripSection[] {
   const buckets: Record<string, TripRecord[]> = {};
 
   for (const trip of trips) {
-    const key = `${trip.missionName.trim().toLowerCase()}::${trip.client.trim().toLowerCase()}`;
+    const key = missionKeyFromTrip(trip);
     if (!buckets[key]) {
       buckets[key] = [];
     }
@@ -384,7 +401,7 @@ export function groupTripsByMission(trips: TripRecord[]): MissionTripSection[] {
       const sorted = sortTripsByDateDesc(missionTrips);
       const mostRecent = sorted[0];
       return {
-        missionKey: `${mostRecent.missionName.trim().toLowerCase()}::${mostRecent.client.trim().toLowerCase()}`,
+        missionKey: missionKeyFromTrip(mostRecent),
         missionName: mostRecent.missionName,
         client: mostRecent.client,
         address: mostRecent.address,
@@ -438,13 +455,13 @@ export function computeMissionStats(
   trips: TripRecord[]
 ): Record<string, MissionUsageStats> {
   const nowMonthKey = getMonthKey(new Date());
-  const statsByMissionName: Record<string, MissionUsageStats> = {};
+  const statsByMissionKey: Record<string, MissionUsageStats> = {};
 
   for (const trip of trips) {
-    const key = trip.missionName.trim().toLowerCase();
-    if (!key) continue;
-    if (!statsByMissionName[key]) {
-      statsByMissionName[key] = {
+    if (!trip.missionName.trim()) continue;
+    const key = missionKeyFromTrip(trip);
+    if (!statsByMissionKey[key]) {
+      statsByMissionKey[key] = {
         tripCount: 0,
         totalKm: 0,
         currentMonthKm: 0,
@@ -453,7 +470,7 @@ export function computeMissionStats(
       };
     }
 
-    const entry = statsByMissionName[key];
+    const entry = statsByMissionKey[key];
     entry.tripCount += 1;
     entry.totalKm += trip.distanceKm || 0;
 
@@ -472,7 +489,7 @@ export function computeMissionStats(
 
   const byId: Record<string, MissionUsageStats> = {};
   for (const m of missions) {
-    const found = statsByMissionName[m.name.trim().toLowerCase()];
+    const found = statsByMissionKey[missionKeyFromMission(m)];
     byId[m.id] = found || {
       tripCount: 0,
       totalKm: 0,
