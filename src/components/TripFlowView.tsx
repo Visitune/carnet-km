@@ -24,7 +24,8 @@ interface TripFlowViewProps {
   selectedMissionId: string | null;
   onSelectMissionId: (id: string) => void;
   activeTrip: ActiveTripDraft | null;
-  onStartTrip: (mission: Mission, startPhoto: CapturedOdometerPhoto) => void;
+  onStartTrip: (mission: Mission | null, startPhoto: CapturedOdometerPhoto) => void;
+  onAssignMissionToActiveTrip: (mission: Mission | null) => void;
   onCancelActiveTrip: () => void;
   onRequestSaveCompletedTrip: (
     activeTrip: ActiveTripDraft,
@@ -54,6 +55,7 @@ export const TripFlowView: React.FC<TripFlowViewProps> = ({
   onSelectMissionId,
   activeTrip,
   onStartTrip,
+  onAssignMissionToActiveTrip,
   onCancelActiveTrip,
   onRequestSaveCompletedTrip,
   onOpenNewMission,
@@ -94,14 +96,22 @@ export const TripFlowView: React.FC<TripFlowViewProps> = ({
                 Trajet en cours sur cet appareil (synchronisé à l&apos;arrivée)
               </p>
               <h2 className="text-xl font-bold text-slate-900 mt-0.5">
-                {activeTrip.mission.name}
+                {activeTrip.mission?.name || 'Site à affecter'}
               </h2>
-              <p className="text-xs font-semibold text-slate-600 mt-1 truncate">
-                {activeTrip.mission.client}
-              </p>
-              <p className="text-[11px] text-slate-500 truncate">
-                {activeTrip.mission.address}
-              </p>
+              {activeTrip.mission ? (
+                <>
+                  <p className="text-xs font-semibold text-slate-600 mt-1 truncate">
+                    {activeTrip.mission.client}
+                  </p>
+                  <p className="text-[11px] text-slate-500 truncate">
+                    {activeTrip.mission.address}
+                  </p>
+                </>
+              ) : (
+                <p className="text-[11px] text-amber-700 mt-1">
+                  Le site pourra être affecté après la photo d&apos;arrivée.
+                </p>
+              )}
             </div>
             <button
               type="button"
@@ -143,20 +153,42 @@ export const TripFlowView: React.FC<TripFlowViewProps> = ({
                 Reprise sans photo
               </div>
             )}
-            <a
-              href={buildMapsDirectionsUrl(
-                activeTrip.mission.address,
-                activeTrip.mission.placeId
-              )}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex-1 min-h-[48px] px-3.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-800 text-xs font-semibold flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
-            >
-              <MapPin className="w-4 h-4 text-blue-700" />
-              <span>Ouvrir dans Maps</span>
-              <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
-            </a>
+            {activeTrip.mission ? (
+              <a
+                href={buildMapsDirectionsUrl(
+                  activeTrip.mission.address,
+                  activeTrip.mission.placeId
+                )}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex-1 min-h-[48px] px-3.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-800 text-xs font-semibold flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
+              >
+                <MapPin className="w-4 h-4 text-blue-700" />
+                <span>Ouvrir dans Maps</span>
+                <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
+              </a>
+            ) : (
+              <p className="text-[11px] text-slate-500">
+                {activeTrip.startPlace || 'Position de départ non disponible'}
+              </p>
+            )}
           </div>
+
+          {!activeTrip.mission && (
+            <div className="border-t border-slate-100 pt-4">
+              <MissionPicker
+                missions={missions}
+                missionStats={missionStats}
+                selectedMissionId={selectedMissionId}
+                onSelectMissionId={(missionId) => {
+                  const mission = missions.find((item) => item.id === missionId) || null;
+                  onAssignMissionToActiveTrip(mission);
+                }}
+                onOpenNewMission={onOpenNewMission}
+                isLoadingMissions={isLoadingMissions}
+              />
+            </div>
+          )}
         </div>
 
         <div className="lg:col-span-7 min-w-0 space-y-4">
@@ -305,7 +337,37 @@ export const TripFlowView: React.FC<TripFlowViewProps> = ({
   // No active trip -> Choose site + start odometer photo
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start min-w-0">
-      <div className="lg:col-span-6 min-w-0">
+      <div ref={capturePanelRef} className="lg:col-span-7 min-w-0 order-first scroll-mt-20">
+        <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-4">
+          <div>
+            <h2 className="text-lg font-bold text-slate-900">Départ</h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Photographiez le compteur maintenant. Le site peut être affecté plus tard.
+            </p>
+          </div>
+          {selectedMission && (
+            <div className="rounded-xl bg-blue-50 border border-blue-100 px-3.5 py-2.5">
+              <p className="text-[11px] font-semibold text-blue-700">Site associé (facultatif)</p>
+              <p className="text-sm font-bold text-slate-900 truncate">{selectedMission.name}</p>
+              <p className="text-[11px] text-slate-600 truncate">
+                {selectedMission.client} · {selectedMission.address}
+              </p>
+            </div>
+          )}
+          <OdometerCaptureStep
+            phase="start"
+            lastKnownKm={lastKnownKm}
+            onConfirmReading={(captured) => {
+              setIsRoundTrip(false);
+              setTripNotes('');
+              setArrivalCaptured(null);
+              onStartTrip(selectedMission, captured);
+            }}
+          />
+        </div>
+      </div>
+
+      <div className="lg:col-span-5 min-w-0 order-last">
         <MissionPicker
           missions={missions}
           missionStats={missionStats}
@@ -314,56 +376,6 @@ export const TripFlowView: React.FC<TripFlowViewProps> = ({
           onOpenNewMission={onOpenNewMission}
           isLoadingMissions={isLoadingMissions}
         />
-      </div>
-
-      <div ref={capturePanelRef} className="lg:col-span-6 min-w-0 space-y-4 scroll-mt-20">
-        {selectedMission ? (
-          <>
-            <div className="bg-white border border-slate-200 rounded-2xl p-4 flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-xs font-semibold text-blue-700">Site sélectionné</p>
-                <p className="text-sm font-bold text-slate-900 truncate mt-0.5">
-                  {selectedMission.name}
-                </p>
-                <p className="text-xs font-semibold text-slate-600 truncate">
-                  {selectedMission.client}
-                </p>
-                <p className="text-[11px] text-slate-500 truncate">
-                  {selectedMission.address}
-                </p>
-              </div>
-              <a
-                href={buildMapsDirectionsUrl(selectedMission.address, selectedMission.placeId)}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="min-h-[44px] px-3 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap transition-colors"
-              >
-                <MapPin className="w-3.5 h-3.5 text-blue-700" />
-                <span>Maps</span>
-              </a>
-            </div>
-
-            <OdometerCaptureStep
-              phase="start"
-              lastKnownKm={lastKnownKm}
-              onConfirmReading={(captured) => {
-                setIsRoundTrip(false);
-                setTripNotes('');
-                setArrivalCaptured(null);
-                onStartTrip(selectedMission, captured);
-              }}
-            />
-          </>
-        ) : (
-          <div className="bg-white border border-slate-200 rounded-2xl p-6 text-center space-y-2">
-            <p className="text-sm font-semibold text-slate-800">
-              2. Photo compteur au départ
-            </p>
-            <p className="text-xs text-slate-500 leading-relaxed">
-              Sélectionnez ou créez d&apos;abord un site à gauche pour photographier votre compteur de départ.
-            </p>
-          </div>
-        )}
       </div>
     </div>
   );

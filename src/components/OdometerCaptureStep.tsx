@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { captureVideoFrame, compressImageFile, type CompressedImage } from '../lib/imageUtils';
 import type { CapturedOdometerPhoto, OcrOdometerResponse } from '../types';
+import { captureLocation, type GeoLocationSnapshot } from '../lib/geo';
 import { readOdometerImage } from '../lib/geminiOcr';
 import { getAccessToken } from '../lib/firebaseAuth';
 
@@ -48,6 +49,7 @@ export const OdometerCaptureStep: React.FC<OdometerCaptureStepProps> = ({
   const [photoMimeType, setPhotoMimeType] = useState<string>('image/jpeg');
   const [kmInput, setKmInput] = useState<string>('');
   const [ocrResult, setOcrResult] = useState<OcrOdometerResponse | null>(null);
+  const [location, setLocation] = useState<GeoLocationSnapshot | null>(null);
   const [isReading, setIsReading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -95,6 +97,8 @@ export const OdometerCaptureStep: React.FC<OdometerCaptureStepProps> = ({
     setErrorMessage(null);
     setIsReading(true);
     setOcrResult(null);
+    setLocation(null);
+    void captureLocation().then(setLocation);
     setPhotoDataUrl(prepared.dataUrl);
     setPhotoMimeType(prepared.mimeType);
 
@@ -215,6 +219,7 @@ export const OdometerCaptureStep: React.FC<OdometerCaptureStepProps> = ({
     setPhotoDataUrl(null);
     setKmInput('');
     setOcrResult(null);
+    setLocation(null);
     setErrorMessage(null);
   };
 
@@ -248,6 +253,9 @@ export const OdometerCaptureStep: React.FC<OdometerCaptureStepProps> = ({
       ocrRawText: ocrResult?.rawText,
       ocrConfidence: ocrResult?.confidence,
       ocrNote: ocrResult?.note,
+      latitude: location?.latitude,
+      longitude: location?.longitude,
+      placeLabel: location?.placeLabel,
       capturedAt: new Date().toISOString(),
     });
   };
@@ -458,6 +466,11 @@ export const OdometerCaptureStep: React.FC<OdometerCaptureStepProps> = ({
 
           {!isReading && (
             <form onSubmit={handleValidate} className="space-y-3.5">
+              <p className="text-[11px] text-slate-500">
+                {location
+                  ? `Position enregistrée${location.placeLabel ? ` : ${location.placeLabel}` : ''}.`
+                  : 'Position GPS indisponible : le trajet sera conservé sans localisation.'}
+              </p>
               {ocrResult && (
                 <p className="text-xs text-slate-600">
                   {ocrResult.found ? (

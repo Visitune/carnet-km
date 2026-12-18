@@ -1,7 +1,9 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Camera,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Download,
   ExternalLink,
   FileSpreadsheet,
@@ -17,21 +19,25 @@ import {
 } from 'lucide-react';
 import {
   buildDateSearchText,
+  formatMonthLabel,
   groupTripsByMission,
   groupTripsByMonth,
-  groupTripsByYear,
-  missionKeyFromTrip,
   normalizeText,
+  sortTripsByDateDesc,
   tripYearKey,
 } from '../lib/tripStats';
 import type { MissionTripSection, MonthlyTripGroup } from '../lib/tripStats';
-import type { TripRecord, WorkspaceHandles } from '../types';
+import type { Mission, TripRecord, WorkspaceHandles } from '../types';
+import { TripTable } from './TripTable';
+import { UnassignedTripInbox } from './UnassignedTripInbox';
 
 const KM_RATE_STORAGE_KEY = 'carnet_km_rate_eur_v1';
 
 interface HistoryViewProps {
   trips: TripRecord[];
+  missions: Mission[];
   isLoading: boolean;
+  initialSearchQuery?: string;
   workspace: WorkspaceHandles | null;
   userEmail?: string | null;
   lastSyncedAt?: string | null;
@@ -39,6 +45,7 @@ interface HistoryViewProps {
   onRepeatTrip?: (trip: TripRecord) => void;
   onEditTrip?: (trip: TripRecord) => void;
   onDeleteTrip?: (trip: TripRecord) => void;
+  onAssignTrip?: (trip: TripRecord, mission: Mission) => void;
   onSwitchSpreadsheet?: (spreadsheetIdOrUrl: string) => void;
 }
 
@@ -79,7 +86,9 @@ function groupMonthsByYear(months: MonthlyTripGroup[]) {
 
 export const HistoryView: React.FC<HistoryViewProps> = ({
   trips,
+  missions,
   isLoading,
+  initialSearchQuery = '',
   workspace,
   userEmail,
   lastSyncedAt,
@@ -87,12 +96,18 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   onRepeatTrip,
   onEditTrip,
   onDeleteTrip,
+  onAssignTrip,
   onSwitchSpreadsheet,
 }) => {
-  const [selectedMonth, setSelectedMonth] = useState<string>('all');
-  const [selectedMissionFilter, setSelectedMissionFilter] = useState<string>('all');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [selectedYear, setSelectedYear] = useState<string>('all');
+  const initialMonthKey = (() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  })();
+  const [selectedMonth, setSelectedMonth] = useState<string>(initialMonthKey);
+  const [searchQuery, setSearchQuery] = useState(initialSearchQuery);
+  const [selectedYear, setSelectedYear] = useState<string>(initialMonthKey.slice(0, 4));
+  const [showUnassignedOnly, setShowUnassignedOnly] = useState(false);
+  const [viewMode, setViewMode] = useState<'date' | 'mission'>('date');
 
   const [showRateSettings, setShowRateSettings] = useState(false);
   const [showAccountGuide, setShowAccountGuide] = useState(false);
@@ -123,48 +138,6 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
     }
   };
 
-  // Changement d'année : on repart sur tous les mois
-  useEffect(() => {
-    setSelectedMonth('all');
-  }, [selectedYear]);
-
-  // Available mission names for quick filtering
-  const uniqueMissionFilters = useMemo(() => {
-    const filters = new Map<string, string>();
-    for (const t of trips) {
-      if (t.missionName.trim()) {
-        const label = t.client.trim()
-          ? `${t.missionName.trim()} · ${t.client.trim()}`
-          : t.missionName.trim();
-        filters.set(missionKeyFromTrip(t), label);
-      }
-    }
-    return Array.from(filters.entries()).sort((a, b) => a[1].localeCompare(b[1], 'fr'));
-  }, [trips]);
-
-  // Années disponibles pour la barre de sélection (tous trajets)
-  const allYearTabs = useMemo(() => {
-    return groupTripsByYear(trips).map((g) => ({
-      yearKey: g.yearKey,
-      shortLabel: g.shortLabel,
-      fullLabel: g.yearLabel,
-    }));
-  }, [trips]);
-
-  // Mois disponibles, limités à l'année sélectionnée
-  const yearFilteredTrips = useMemo(() => {
-    if (selectedYear === 'all') return trips;
-    return trips.filter((t) => tripYearKey(t) === selectedYear);
-  }, [trips, selectedYear]);
-
-  const allMonthTabs = useMemo(() => {
-    return groupTripsByMonth(yearFilteredTrips).map((g) => ({
-      monthKey: g.monthKey,
-      shortLabel: g.shortLabel,
-      fullLabel: g.monthLabel,
-    }));
-  }, [yearFilteredTrips]);
-
   // Recherche insensible aux accents, y compris sur la date (12/05, mai, 2026...)
   // Le filtre mission est appliqué sur les sections, pas sur les trajets ici.
   const filteredTrips = useMemo(() => {
@@ -179,9 +152,10 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
           buildDateSearchText(t.date).includes(q);
         if (!matches) return false;
       }
+      if (showUnassignedOnly && t.missionName.trim()) return false;
       return true;
     });
-  }, [trips, searchQuery]);
+  }, [showUnassignedOnly, trips, searchQuery]);
 
   // Trajets visibles : recherche + année + mois, puis regroupés PAR MISSION.
   // Chaque section porte son propre total (km, trajets, €) — jamais le total global.
@@ -195,13 +169,11 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
       selectedMonth === 'all'
         ? groups
         : groups.filter((g) => g.monthKey === selectedMonth);
-    const sections = groupTripsByMission(monthKept.flatMap((g) => g.trips));
-    if (selectedMissionFilter === 'all') return sections;
-    return sections.filter((s) => s.missionKey === selectedMissionFilter);
-  }, [filteredTrips, selectedYear, selectedMonth, selectedMissionFilter]);
+    return groupTripsByMission(monthKept.flatMap((g) => g.trips));
+  }, [filteredTrips, selectedYear, selectedMonth]);
 
   const visibleTripsFlat = useMemo(
-    () => missionSections.flatMap((s) => s.months.flatMap((g) => g.trips)),
+    () => sortTripsByDateDesc(missionSections.flatMap((s) => s.months.flatMap((g) => g.trips))),
     [missionSections]
   );
 
@@ -213,12 +185,31 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
     () => missionSections.reduce((acc, s) => acc + s.tripCount, 0),
     [missionSections]
   );
+  const unassignedTripCount = useMemo(
+    () => trips.filter((trip) => !trip.missionName.trim()).length,
+    [trips]
+  );
+  const visibleUnassignedTrips = useMemo(
+    () => visibleTripsFlat.filter((trip) => !trip.missionName.trim()),
+    [visibleTripsFlat]
+  );
 
   const hasActiveFilters =
-    selectedYear !== 'all' ||
-    selectedMonth !== 'all' ||
-    selectedMissionFilter !== 'all' ||
+    (selectedMonth !== initialMonthKey && selectedMonth !== 'all') ||
+    selectedYear === 'all' ||
+    showUnassignedOnly ||
     searchQuery.trim() !== '';
+
+  const periodLabel =
+    selectedMonth === 'all' ? 'Tous les trajets' : formatMonthLabel(selectedMonth).full;
+
+  const movePeriod = (delta: number) => {
+    const base = selectedMonth === 'all' ? new Date() : new Date(`${selectedMonth}-01T12:00:00`);
+    base.setMonth(base.getMonth() + delta);
+    const nextMonth = `${base.getFullYear()}-${String(base.getMonth() + 1).padStart(2, '0')}`;
+    setSelectedYear(String(base.getFullYear()));
+    setSelectedMonth(nextMonth);
+  };
 
   const handleExportCsv = () => {
     if (visibleTripsFlat.length === 0) return;
@@ -234,6 +225,12 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
       'Notes',
       'Photo Départ',
       'Photo Arrivée',
+      'Lieu Départ',
+      'Lieu Arrivée',
+      'Départ Latitude',
+      'Départ Longitude',
+      'Arrivée Latitude',
+      'Arrivée Longitude',
     ];
     const rows = visibleTripsFlat.map((t) => [
       t.date,
@@ -247,6 +244,12 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
       t.notes || '',
       t.startPhotoUrl,
       t.endPhotoUrl,
+      t.startPlace || '',
+      t.endPlace || '',
+      t.startLat ?? '',
+      t.startLng ?? '',
+      t.endLat ?? '',
+      t.endLng ?? '',
     ]);
 
     const csvContent =
@@ -554,7 +557,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
       <div className={`grid gap-3.5 ${kmRateEur > 0 ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-2'}`}>
         <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5">
           <p className="text-xs text-slate-500">
-            {hasActiveFilters ? 'Total (sélection)' : 'Total parcouru'}
+            {hasActiveFilters ? 'Total (sélection)' : 'Total du mois'}
           </p>
           <p className="font-mono tabular-nums text-xl sm:text-3xl font-bold text-slate-900 mt-1">
             {totalKmFiltered.toLocaleString('fr-FR')} km
@@ -575,6 +578,36 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
           </div>
         )}
       </div>
+
+      {unassignedTripCount > 0 && (
+        <div className="flex flex-col gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="text-sm font-bold text-amber-950">
+              {unassignedTripCount} trajet{unassignedTripCount > 1 ? 's' : ''} à affecter
+            </p>
+            <p className="mt-0.5 text-xs text-amber-800">
+              Les trajets sont conservés. Vous pouvez associer un site quand vous avez le temps.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowUnassignedOnly(true)}
+            className="min-h-[42px] rounded-xl bg-amber-900 px-4 text-xs font-semibold text-white hover:bg-amber-950"
+          >
+            Voir les trajets
+          </button>
+        </div>
+      )}
+
+      {showUnassignedOnly && visibleUnassignedTrips.length > 0 && onAssignTrip && (
+        <UnassignedTripInbox
+          trips={visibleUnassignedTrips}
+          missions={missions}
+          allTrips={trips}
+          onAssign={onAssignTrip}
+          onEdit={(trip) => onEditTrip?.(trip)}
+        />
+      )}
 
       {/* Practical Rate & Account Guide Bar */}
       <div className="flex flex-wrap items-center gap-2">
@@ -783,11 +816,14 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
           <div className="relative flex-1">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
-              type="text"
+              type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Rechercher un site, un client, une date, une note…"
-              className="w-full min-h-[44px] pl-10 pr-9 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
+              placeholder="Rechercher un site, un client, un lieu, une date, une note…"
+              aria-label="Rechercher dans les trajets"
+              autoComplete="off"
+              enterKeyHint="search"
+              className="w-full min-h-[46px] pl-10 pr-9 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
             />
             {searchQuery && (
               <button
@@ -800,81 +836,83 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
               </button>
             )}
           </div>
-
-          <select
-            aria-label="Filtrer par site"
-            value={selectedMissionFilter}
-            onChange={(e) => setSelectedMissionFilter(e.target.value)}
-            className="min-h-[44px] px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-blue-600 sm:max-w-[220px]"
+          <button
+            type="button"
+            onClick={() => setShowUnassignedOnly((value) => !value)}
+            className={`min-h-[46px] px-3.5 rounded-xl border text-xs font-semibold transition-colors whitespace-nowrap ${
+              showUnassignedOnly
+                ? 'border-amber-400 bg-amber-50 text-amber-800'
+                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+            }`}
           >
-            <option value="all">Tous les sites</option>
-            {uniqueMissionFilters.map(([key, label]) => (
-              <option key={key} value={key}>
-                {label}
-              </option>
-            ))}
-          </select>
+            À affecter
+          </button>
         </div>
 
-        {allYearTabs.length > 1 && (
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center justify-between gap-2 rounded-xl bg-slate-50 px-1.5 py-1">
             <button
               type="button"
-              onClick={() => setSelectedYear('all')}
-              className={`min-h-[38px] px-3.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                selectedYear === 'all'
-                  ? 'bg-slate-900 text-white'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-              }`}
+              onClick={() => movePeriod(-1)}
+              aria-label="Période précédente"
+              className="min-h-[38px] min-w-[38px] rounded-lg text-slate-600 hover:bg-white hover:text-slate-900"
             >
-              Toutes les années
+              <ChevronLeft className="mx-auto h-4 w-4" />
             </button>
-            {allYearTabs.map((y) => (
-              <button
-                key={y.yearKey}
-                type="button"
-                onClick={() => setSelectedYear(y.yearKey)}
-                className={`min-h-[38px] px-3.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                  selectedYear === y.yearKey
-                    ? 'bg-slate-900 text-white'
-                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                }`}
-              >
-                {y.shortLabel}
-              </button>
-            ))}
+            <span className="min-w-32 text-center text-xs font-bold text-slate-800">{periodLabel}</span>
+            <button
+              type="button"
+              onClick={() => movePeriod(1)}
+              aria-label="Période suivante"
+              className="min-h-[38px] min-w-[38px] rounded-lg text-slate-600 hover:bg-white hover:text-slate-900"
+            >
+              <ChevronRight className="mx-auto h-4 w-4" />
+            </button>
           </div>
-        )}
 
-        {allMonthTabs.length > 0 && (
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
-              onClick={() => setSelectedMonth('all')}
-              className={`min-h-[38px] px-3.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                selectedMonth === 'all'
-                  ? 'bg-slate-900 text-white'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-              }`}
+              onClick={() => {
+                setSelectedYear(initialMonthKey.slice(0, 4));
+                setSelectedMonth(initialMonthKey);
+              }}
+              className="min-h-[38px] rounded-xl bg-slate-100 px-3.5 text-xs font-semibold text-slate-700 hover:bg-slate-200"
             >
-              Tous les mois
+              Ce mois
             </button>
-            {allMonthTabs.map((m) => (
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedYear('all');
+                setSelectedMonth('all');
+              }}
+              className="min-h-[38px] rounded-xl bg-slate-100 px-3.5 text-xs font-semibold text-slate-700 hover:bg-slate-200"
+            >
+              Tous les trajets
+            </button>
+            <div className="flex items-center rounded-xl border border-slate-200 bg-white p-0.5">
               <button
-                key={m.monthKey}
                 type="button"
-                onClick={() => setSelectedMonth(m.monthKey)}
-                className={`min-h-[38px] px-3.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                  selectedMonth === m.monthKey
-                    ? 'bg-slate-900 text-white'
-                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                onClick={() => setViewMode('date')}
+                className={`min-h-[34px] rounded-lg px-3 text-xs font-semibold ${
+                  viewMode === 'date' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-50'
                 }`}
               >
-                {m.shortLabel}
+                Par date
               </button>
-            ))}
+              <button
+                type="button"
+                onClick={() => setViewMode('mission')}
+                className={`min-h-[34px] rounded-lg px-3 text-xs font-semibold ${
+                  viewMode === 'mission' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                Par site
+              </button>
+            </div>
           </div>
-        )}
+        </div>
       </div>
 
       {/* Grouped Monthly Results */}
@@ -894,9 +932,9 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
             <button
               type="button"
               onClick={() => {
-                setSelectedYear('all');
-                setSelectedMonth('all');
-                setSelectedMissionFilter('all');
+                setSelectedYear(initialMonthKey.slice(0, 4));
+                setSelectedMonth(initialMonthKey);
+                setShowUnassignedOnly(false);
                 setSearchQuery('');
               }}
               className="min-h-[44px] px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-800 transition-colors"
@@ -910,9 +948,19 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
           )}
         </div>
       ) : (
-        <div className="space-y-6">
-          {missionSections.map((section) => renderMissionSection(section))}
-        </div>
+        viewMode === 'date' ? (
+          <TripTable
+            trips={visibleTripsFlat}
+            kmRateEur={kmRateEur}
+            onRepeatTrip={onRepeatTrip}
+            onEditTrip={onEditTrip}
+            onDeleteTrip={onDeleteTrip}
+          />
+        ) : (
+          <div className="space-y-6">
+            {missionSections.map((section) => renderMissionSection(section))}
+          </div>
+        )
       )}
     </div>
   );

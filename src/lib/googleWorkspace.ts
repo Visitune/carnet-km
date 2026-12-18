@@ -97,6 +97,13 @@ const TRAJETS_HEADERS = [
   'Photo Départ',
   'Photo Arrivée',
   'Notes',
+  'Départ Latitude',
+  'Départ Longitude',
+  'Arrivée Latitude',
+  'Arrivée Longitude',
+  'Lieu Départ',
+  'Lieu Arrivée',
+  'ID Site',
 ];
 
 const MISSIONS_HEADERS = [
@@ -380,7 +387,7 @@ async function ensureSheetTabsAndHeaders(
   // Ensure headers exist in row 1 of both sheets
   const [trajetsHeaderRes, missionsHeaderRes] = await Promise.all([
     googleFetch(
-      `${SHEETS_API}/${spreadsheetId}/values/${encodeURIComponent(`${TAB_TRAJETS}!A1:K1`)}`,
+      `${SHEETS_API}/${spreadsheetId}/values/${encodeURIComponent(`${TAB_TRAJETS}!A1:R1`)}`,
       accessToken
     ),
     googleFetch(
@@ -396,7 +403,7 @@ async function ensureSheetTabsAndHeaders(
 
   if (!trajetsHeaderData.values || trajetsHeaderData.values.length === 0) {
     await googleFetch(
-      `${SHEETS_API}/${spreadsheetId}/values/${encodeURIComponent(`${TAB_TRAJETS}!A1:K1`)}?valueInputOption=USER_ENTERED`,
+      `${SHEETS_API}/${spreadsheetId}/values/${encodeURIComponent(`${TAB_TRAJETS}!A1:R1`)}?valueInputOption=USER_ENTERED`,
       accessToken,
       {
         method: 'PUT',
@@ -420,6 +427,35 @@ async function ensureSheetTabsAndHeaders(
         fields: 'userEnteredFormat(backgroundColor,textFormat)',
       },
     });
+  } else {
+    const existingHeaders = trajetsHeaderData.values[0] || [];
+    if (existingHeaders.length < TRAJETS_HEADERS.length) {
+      const columnName = (columnNumber: number) => {
+        let current = columnNumber;
+        let result = '';
+        while (current > 0) {
+          const remainder = (current - 1) % 26;
+          result = String.fromCharCode(65 + remainder) + result;
+          current = Math.floor((current - 1) / 26);
+        }
+        return result;
+      };
+      const firstColumn = columnName(existingHeaders.length + 1);
+      const lastColumn = columnName(TRAJETS_HEADERS.length);
+      await googleFetch(
+        `${SHEETS_API}/${spreadsheetId}/values/${encodeURIComponent(
+          `${TAB_TRAJETS}!${firstColumn}1:${lastColumn}1`
+        )}?valueInputOption=USER_ENTERED`,
+        accessToken,
+        {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            values: [TRAJETS_HEADERS.slice(existingHeaders.length)],
+          }),
+        }
+      );
+    }
   }
 
   if (!missionsHeaderData.values || missionsHeaderData.values.length === 0) {
@@ -731,6 +767,12 @@ function parseSheetNumber(raw: SheetCellValue): number {
   return Number.isFinite(num) ? num : 0;
 }
 
+function parseOptionalSheetNumber(raw: SheetCellValue): number | undefined {
+  if (raw === undefined || raw === null || raw === '') return undefined;
+  const parsed = parseSheetNumber(raw);
+  return Number.isFinite(parsed) ? parsed : undefined;
+}
+
 function sheetCellToString(raw: SheetCellValue): string {
   if (raw === undefined || raw === null || raw === false) return '';
   return String(raw);
@@ -744,7 +786,7 @@ export async function fetchTrips(
   // indépendamment de la locale du classeur (plus de jour/mois inversés).
   const res = await googleFetch(
     `${SHEETS_API}/${spreadsheetId}/values/${encodeURIComponent(
-      `${TAB_TRAJETS}!A2:K`
+      `${TAB_TRAJETS}!A2:R`
     )}?valueRenderOption=UNFORMATTED_VALUE`,
     accessToken
   );
@@ -772,6 +814,13 @@ export async function fetchTrips(
         startPhotoUrl: sheetCellToString(row[8]),
         endPhotoUrl: sheetCellToString(row[9]),
         notes: sheetCellToString(row[10]),
+        startLat: parseOptionalSheetNumber(row[11]),
+        startLng: parseOptionalSheetNumber(row[12]),
+        endLat: parseOptionalSheetNumber(row[13]),
+        endLng: parseOptionalSheetNumber(row[14]),
+        startPlace: sheetCellToString(row[15]) || undefined,
+        endPlace: sheetCellToString(row[16]) || undefined,
+        missionId: sheetCellToString(row[17]) || undefined,
         rowNumber: idx + 2,
       };
     })
@@ -825,7 +874,7 @@ export async function appendTripRow(
   trip: TripRecord
 ): Promise<void> {
   await googleFetch(
-    `${SHEETS_API}/${spreadsheetId}/values/${encodeURIComponent(`${TAB_TRAJETS}!A:K`)}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,
+    `${SHEETS_API}/${spreadsheetId}/values/${encodeURIComponent(`${TAB_TRAJETS}!A:R`)}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,
     accessToken,
     {
       method: 'POST',
@@ -844,6 +893,13 @@ export async function appendTripRow(
             trip.startPhotoUrl,
             trip.endPhotoUrl,
             trip.notes || '',
+            trip.startLat ?? '',
+            trip.startLng ?? '',
+            trip.endLat ?? '',
+            trip.endLng ?? '',
+            trip.startPlace || '',
+            trip.endPlace || '',
+            trip.missionId || '',
           ],
         ],
       }),
@@ -876,7 +932,7 @@ export async function updateTripRow(
   trip: TripRecord
 ): Promise<void> {
   const rowNumber = await resolveTripRowNumber(accessToken, spreadsheetId, trip);
-  const range = `${TAB_TRAJETS}!A${rowNumber}:K${rowNumber}`;
+  const range = `${TAB_TRAJETS}!A${rowNumber}:R${rowNumber}`;
   await googleFetch(
     `${SHEETS_API}/${spreadsheetId}/values/${encodeURIComponent(range)}?valueInputOption=RAW`,
     accessToken,
@@ -896,6 +952,13 @@ export async function updateTripRow(
           trip.startPhotoUrl,
           trip.endPhotoUrl,
           trip.notes || '',
+          trip.startLat ?? '',
+          trip.startLng ?? '',
+          trip.endLat ?? '',
+          trip.endLng ?? '',
+          trip.startPlace || '',
+          trip.endPlace || '',
+          trip.missionId || '',
         ]],
       }),
     }

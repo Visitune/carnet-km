@@ -4,6 +4,8 @@ export interface Mission {
   client: string;
   address: string;
   placeId: string;
+  lat?: number;
+  lng?: number;
   createdAt: string;
   rowNumber?: number;
 }
@@ -20,7 +22,21 @@ export interface TripRecord {
   startPhotoUrl: string;
   endPhotoUrl: string;
   notes?: string;
+  missionId?: string;
+  startLat?: number;
+  startLng?: number;
+  endLat?: number;
+  endLng?: number;
+  startPlace?: string;
+  endPlace?: string;
   rowNumber?: number;
+}
+
+export interface GeoSnapshot {
+  latitude: number;
+  longitude: number;
+  placeLabel?: string;
+  capturedAt: string;
 }
 
 export interface CapturedOdometerPhoto {
@@ -30,16 +46,22 @@ export interface CapturedOdometerPhoto {
   ocrRawText?: string;
   ocrConfidence?: 'high' | 'medium' | 'low';
   ocrNote?: string;
+  latitude?: number;
+  longitude?: number;
+  placeLabel?: string;
   capturedAt: string;
 }
 
 export interface ActiveTripDraft {
   tripId: string;
-  mission: Mission;
+  mission?: Mission;
   startKm: number;
   startPhotoDataUrl: string;
   startPhotoMimeType: string;
   startedAt: string;
+  startLat?: number;
+  startLng?: number;
+  startPlace?: string;
 }
 
 export interface OcrOdometerResponse {

@@ -1,4 +1,5 @@
 import type { Mission, TripRecord } from '../types';
+import { distanceInMeters } from './geo';
 
 export interface MissionMonthSummary {
   missionName: string;
@@ -43,6 +44,111 @@ export interface MissionUsageStats {
   currentMonthKm: number;
   lastTripTimestamp: number;
   lastTripDateLabel: string;
+}
+
+export type MissionSuggestionReason = 'proximity' | 'day' | 'frequent';
+
+export interface MissionSuggestion {
+  mission: Mission;
+  reason: MissionSuggestionReason;
+  distanceMeters?: number;
+}
+
+function tripCoordinates(trip: Pick<TripRecord, 'startLat' | 'startLng' | 'endLat' | 'endLng'>) {
+  if (typeof trip.endLat === 'number' && typeof trip.endLng === 'number') {
+    return { latitude: trip.endLat, longitude: trip.endLng };
+  }
+  if (typeof trip.startLat === 'number' && typeof trip.startLng === 'number') {
+    return { latitude: trip.startLat, longitude: trip.startLng };
+  }
+  return null;
+}
+
+function missionCoordinates(mission: Pick<Mission, 'lat' | 'lng'>) {
+  if (typeof mission.lat !== 'number' || typeof mission.lng !== 'number') return null;
+  return { latitude: mission.lat, longitude: mission.lng };
+}
+
+/**
+ * Propose jusqu'à trois sites pour un trajet sans affectation.
+ * Les critères sont volontairement lisibles et déterministes : proximité GPS,
+ * dernier site utilisé le même jour, puis fréquence d'utilisation.
+ */
+export function suggestMissionsForTrip(
+  trip: TripRecord,
+  missions: Mission[],
+  allTrips: TripRecord[]
+): MissionSuggestion[] {
+  const suggestions = new Map<string, MissionSuggestion>();
+  const coordinates = tripCoordinates(trip);
+
+  if (coordinates) {
+    const nearby = missions
+      .map((mission) => {
+        const target = missionCoordinates(mission);
+        if (!target) return null;
+        return {
+          mission,
+          distanceMeters: distanceInMeters(coordinates, target),
+        };
+      })
+      .filter((item): item is { mission: Mission; distanceMeters: number } => item !== null)
+      .sort((a, b) => a.distanceMeters - b.distanceMeters)
+      .filter((item) => item.distanceMeters <= 150_000)
+      .slice(0, 2);
+
+    for (const item of nearby) {
+      suggestions.set(item.mission.id, {
+        mission: item.mission,
+        reason: 'proximity',
+        distanceMeters: item.distanceMeters,
+      });
+    }
+  }
+
+  const targetDate = parseFrenchTripDate(trip.date);
+  if (targetDate) {
+    const targetDay = getDayKey(targetDate);
+    const lastSameDayTrip = sortTripsByDateDesc(allTrips)
+      .filter((candidate) => candidate.id !== trip.id && candidate.missionName.trim())
+      .find((candidate) => {
+        const candidateDate = parseFrenchTripDate(candidate.date);
+        return candidateDate ? getDayKey(candidateDate) === targetDay : false;
+      });
+
+    if (lastSameDayTrip) {
+      const mission = missions.find(
+        (candidate) =>
+          (lastSameDayTrip.missionId && candidate.id === lastSameDayTrip.missionId) ||
+          missionKeyFromMission(candidate) === missionKeyFromTrip(lastSameDayTrip)
+      );
+      if (mission && !suggestions.has(mission.id)) {
+        suggestions.set(mission.id, { mission, reason: 'day' });
+      }
+    }
+  }
+
+  const usage = new Map<string, number>();
+  for (const candidate of allTrips) {
+    if (!candidate.missionName.trim()) continue;
+    const key = candidate.missionId || missionKeyFromTrip(candidate);
+    usage.set(key, (usage.get(key) || 0) + 1);
+  }
+
+  for (const mission of [...missions].sort((a, b) => {
+    const countA = usage.get(a.id) || usage.get(missionKeyFromMission(a)) || 0;
+    const countB = usage.get(b.id) || usage.get(missionKeyFromMission(b)) || 0;
+    return countB - countA || a.name.localeCompare(b.name, 'fr');
+  })) {
+    if (suggestions.has(mission.id)) continue;
+    const count = usage.get(mission.id) || usage.get(missionKeyFromMission(mission)) || 0;
+    if (count > 0) {
+      suggestions.set(mission.id, { mission, reason: 'frequent' });
+    }
+    if (suggestions.size >= 3) break;
+  }
+
+  return Array.from(suggestions.values()).slice(0, 3);
 }
 
 function cleanMissionName(value: string): string {

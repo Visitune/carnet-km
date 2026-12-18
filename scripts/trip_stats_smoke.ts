@@ -7,8 +7,10 @@ import {
   normalizeText,
   sortTripsByDateDesc,
   computeMissionStats,
+  suggestMissionsForTrip,
 } from '../src/lib/tripStats';
 import { formatSheetSerialDate } from '../src/lib/googleWorkspace';
+import { distanceInMeters } from '../src/lib/geo';
 import type { TripRecord } from '../src/types';
 
 let failures = 0;
@@ -50,6 +52,17 @@ check('recherche mai (sans accent)', haystack.includes('mai'), true);
 check('recherche 2026', haystack.includes('2026'), true);
 check('recherche année absente', haystack.includes('1999'), false);
 check('accents : ecole vs École', normalizeText('École').includes('ecole'), true);
+
+check(
+  'distance GPS identique',
+  Math.round(distanceInMeters({ latitude: 48.8566, longitude: 2.3522 }, { latitude: 48.8566, longitude: 2.3522 })),
+  0
+);
+check(
+  'distance GPS Paris-Lyon environ 1 km sur latitude',
+  Math.round(distanceInMeters({ latitude: 45, longitude: 2 }, { latitude: 45.009, longitude: 2 })),
+  1001
+);
 
 // Serial Sheets : aller-retour 12/05/2026 14:30
 const ms = Date.UTC(2026, 4, 12, 14, 30) - Date.UTC(1899, 11, 30);
@@ -108,6 +121,59 @@ const duplicateNameTrips: TripRecord[] = [
 const duplicateNameStats = computeMissionStats(duplicateNameMissions, duplicateNameTrips);
 check('missions homonymes séparées par client/adresse', duplicateNameStats['m-a'].totalKm, 100);
 check('seconde mission homonyme séparée', duplicateNameStats['m-b'].totalKm, 150);
+
+const suggestionMissions = [
+  { id: 'near', name: 'Site proche', client: 'Client GPS', address: 'Paris', placeId: '', lat: 48.8566, lng: 2.3522, createdAt: '' },
+  { id: 'same-day', name: 'Site du jour', client: 'Client jour', address: 'Lyon', placeId: '', createdAt: '' },
+  { id: 'frequent', name: 'Site fréquent', client: 'Client régulier', address: 'Nantes', placeId: '', createdAt: '' },
+];
+const unassignedTrip: TripRecord = {
+  id: 'unassigned',
+  date: '18/12/2026 12:00',
+  missionName: '',
+  client: '',
+  address: '',
+  startKm: 300,
+  endKm: 350,
+  distanceKm: 50,
+  startPhotoUrl: '',
+  endPhotoUrl: '',
+  endLat: 48.8566,
+  endLng: 2.3522,
+};
+const suggestionTrips: TripRecord[] = [
+  {
+    id: 'same-day-trip',
+    date: '18/12/2026 10:00',
+    missionName: 'Site du jour',
+    client: 'Client jour',
+    address: 'Lyon',
+    missionId: 'same-day',
+    startKm: 100,
+    endKm: 200,
+    distanceKm: 100,
+    startPhotoUrl: '',
+    endPhotoUrl: '',
+  },
+  ...Array.from({ length: 3 }, (_, index) => ({
+    id: `frequent-${index}`,
+    date: `0${index + 1}/12/2026 10:00`,
+    missionName: 'Site fréquent',
+    client: 'Client régulier',
+    address: 'Nantes',
+    missionId: 'frequent',
+    startKm: index * 10,
+    endKm: index * 10 + 5,
+    distanceKm: 5,
+    startPhotoUrl: '',
+    endPhotoUrl: '',
+  })),
+  unassignedTrip,
+];
+const suggestions = suggestMissionsForTrip(unassignedTrip, suggestionMissions, suggestionTrips);
+check('suggestions : proximité en premier', suggestions[0]?.mission.id, 'near');
+check('suggestions : dernier site du jour', suggestions[1]?.mission.id, 'same-day');
+check('suggestions : site fréquent', suggestions[2]?.mission.id, 'frequent');
 
 if (failures > 0) {
   console.log(`\n${failures} test(s) en échec`);

@@ -76,7 +76,7 @@ function loadActiveTripDraft(): ActiveTripDraft | null {
     const raw = localStorage.getItem(ACTIVE_TRIP_STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as ActiveTripDraft;
-    if (parsed && parsed.tripId && parsed.mission && typeof parsed.startKm === 'number') {
+    if (parsed && parsed.tripId && typeof parsed.startKm === 'number') {
       return parsed;
     }
     return null;
@@ -112,7 +112,7 @@ function formatPhotoFilename(isoDate: string, phase: 'depart' | 'arrivee', missi
   const stamp = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}_${pad(
     d.getHours()
   )}${pad(d.getMinutes())}`;
-  const slug = sanitizeFilenamePart(missionName) || 'mission';
+  const slug = sanitizeFilenamePart(missionName) || 'trajet';
   return `${stamp}_${phase}_${slug}.jpg`;
 }
 
@@ -158,6 +158,7 @@ export default function App() {
   const [emailNotAllowed, setEmailNotAllowed] = useState(false);
 
   const [activeTab, setActiveTab] = useState<AppTab>('trip');
+  const [historySearchQuery, setHistorySearchQuery] = useState('');
   const [workspace, setWorkspace] = useState<WorkspaceHandles | null>(null);
   const [isInitializingWorkspace, setIsInitializingWorkspace] = useState(false);
   const [workspaceError, setWorkspaceError] = useState<string | null>(null);
@@ -415,20 +416,46 @@ export default function App() {
     }
   };
 
-  const handleStartTrip = (mission: Mission, startPhoto: CapturedOdometerPhoto) => {
+  const handleStartTrip = (mission: Mission | null, startPhoto: CapturedOdometerPhoto) => {
     const draft: ActiveTripDraft = {
       tripId: `TR-${Date.now()}`,
-      mission,
+      mission: mission || undefined,
       startKm: startPhoto.kilometers,
       startPhotoDataUrl: startPhoto.dataUrl,
       startPhotoMimeType: startPhoto.mimeType,
       startedAt: startPhoto.capturedAt,
+      startLat: startPhoto.latitude,
+      startLng: startPhoto.longitude,
+      startPlace: startPhoto.placeLabel,
     };
     setActiveTrip(draft);
     saveActiveTripDraft(draft);
     setToast({
       type: 'success',
       message: `Trajet démarré (${startPhoto.kilometers.toLocaleString('fr-FR')} km). Bonne route !`,
+    });
+  };
+
+  const handleAssignMissionToActiveTrip = (mission: Mission | null) => {
+    if (!activeTrip) return;
+    const updatedDraft: ActiveTripDraft = {
+      ...activeTrip,
+      mission: mission || undefined,
+    };
+    setActiveTrip(updatedDraft);
+    saveActiveTripDraft(updatedDraft);
+  };
+
+  const handleAssignTripToMission = (trip: TripRecord, mission: Mission) => {
+    setPendingMutation({
+      kind: 'update-trip',
+      trip: {
+        ...trip,
+        missionName: mission.name,
+        client: mission.client,
+        address: mission.address,
+        missionId: mission.id,
+      },
     });
   };
 
@@ -458,7 +485,7 @@ export default function App() {
         const endFilename = formatPhotoFilename(
           arrivalPhoto.capturedAt,
           'arrivee',
-          tripDraft.mission.name
+          tripDraft.mission?.name || 'trajet'
         );
 
         let uploadedStartUrl = '';
@@ -469,7 +496,7 @@ export default function App() {
           const startFilename = formatPhotoFilename(
             tripDraft.startedAt,
             'depart',
-            tripDraft.mission.name
+            tripDraft.mission?.name || 'trajet'
           );
           const [uploadedStart, endRes] = await Promise.all([
             uploadPhotoToDrive(activeToken, workspace.folderId, startFilename, startBlob),
@@ -488,9 +515,11 @@ export default function App() {
 
         const baseDistance = Math.max(0, arrivalPhoto.kilometers - tripDraft.startKm);
         const distanceKm = options.isRoundTrip ? baseDistance * 2 : baseDistance;
-        const missionLabel = options.isRoundTrip
-          ? `${tripDraft.mission.name} (Aller-Retour)`
-          : tripDraft.mission.name;
+        const missionLabel = tripDraft.mission
+          ? options.isRoundTrip
+            ? `${tripDraft.mission.name} (Aller-Retour)`
+            : tripDraft.mission.name
+          : '';
 
         // Date écrite en ISO : Google Sheets l'interprète à l'identique quelle que soit sa locale
         const arrivalDate = new Date(arrivalPhoto.capturedAt);
@@ -505,14 +534,21 @@ export default function App() {
           id: tripDraft.tripId,
           date: formattedDate,
           missionName: missionLabel,
-          client: tripDraft.mission.client,
-          address: tripDraft.mission.address,
+          client: tripDraft.mission?.client || '',
+          address: tripDraft.mission?.address || '',
           startKm: tripDraft.startKm,
           endKm: arrivalPhoto.kilometers,
           distanceKm,
           startPhotoUrl: uploadedStartUrl,
           endPhotoUrl: uploadedEnd.webViewLink,
           notes: options.notes || undefined,
+          missionId: tripDraft.mission?.id,
+          startLat: tripDraft.startLat,
+          startLng: tripDraft.startLng,
+          endLat: arrivalPhoto.latitude,
+          endLng: arrivalPhoto.longitude,
+          startPlace: tripDraft.startPlace,
+          endPlace: arrivalPhoto.placeLabel,
         };
 
         await appendTripRow(activeToken, workspace.spreadsheetId, record);
@@ -680,7 +716,11 @@ export default function App() {
         details: [
           {
             label: 'Site',
-            value: options.isRoundTrip ? `${t.mission.name} (Aller-Retour)` : t.mission.name,
+            value: t.mission
+              ? options.isRoundTrip
+                ? `${t.mission.name} (Aller-Retour)`
+                : t.mission.name
+              : 'À affecter',
           },
           { label: 'Départ', value: `${t.startKm.toLocaleString('fr-FR')} km` },
           { label: 'Arrivée', value: `${arrivalPhoto.kilometers.toLocaleString('fr-FR')} km` },
@@ -770,7 +810,7 @@ export default function App() {
       description:
         'La photo de départ et le kilométrage en attente seront effacés. Rien n’a encore été écrit dans Google Drive ou Google Sheets.',
       details: activeTrip
-        ? [{ label: 'Site', value: activeTrip.mission.name }]
+        ? [{ label: 'Site', value: activeTrip.mission?.name || 'À affecter' }]
         : undefined,
       confirmLabel: 'Annuler le trajet',
       destructive: true,
@@ -912,6 +952,7 @@ export default function App() {
                   onSelectMissionId={setSelectedMissionId}
                   activeTrip={activeTrip}
                   onStartTrip={handleStartTrip}
+                  onAssignMissionToActiveTrip={handleAssignMissionToActiveTrip}
                   onCancelActiveTrip={() =>
                     setPendingMutation({ kind: 'cancel-active-trip' })
                   }
@@ -951,12 +992,18 @@ export default function App() {
                     setSelectedMissionId(mission.id);
                     setActiveTab('trip');
                   }}
+                  onViewTripsWithMission={(mission) => {
+                    setHistorySearchQuery(`${mission.name} ${mission.client}`.trim());
+                    setActiveTab('history');
+                  }}
                 />
               )}
 
               {activeTab === 'history' && (
                 <HistoryView
                   trips={trips}
+                  missions={missions}
+                  initialSearchQuery={historySearchQuery}
                   isLoading={isLoadingData}
                   workspace={workspace}
                   userEmail={user?.email}
@@ -967,6 +1014,7 @@ export default function App() {
                     setTripModalOpen(true);
                   }}
                   onDeleteTrip={(trip) => setPendingMutation({ kind: 'delete-trip', trip })}
+                  onAssignTrip={handleAssignTripToMission}
                   onSwitchSpreadsheet={(sheetIdOrUrl) =>
                     void handleSwitchSpreadsheet(sheetIdOrUrl)
                   }

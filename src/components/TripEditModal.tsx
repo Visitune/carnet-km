@@ -124,6 +124,7 @@ export const TripEditModal: React.FC<TripEditModalProps> = ({
       missionName: isRoundTrip ? `${missionName} (Aller-Retour)` : missionName,
       client: selectedMission?.client || trip.client,
       address: selectedMission?.address || trip.address,
+      missionId: selectedMission?.id === 'current' ? undefined : selectedMission?.id,
       startKm: Math.round(cleanStart),
       endKm: Math.round(cleanEnd),
       distanceKm: Math.round(distance),
@@ -187,7 +188,9 @@ export const TripEditModal: React.FC<TripEditModalProps> = ({
             >
               {availableMissions.map((mission) => (
                 <option key={mission.id} value={mission.id}>
-                  {mission.name}{mission.client ? ` · ${mission.client}` : ''}
+                  {mission.id === 'current'
+                    ? 'À affecter'
+                    : `${mission.name}${mission.client ? ` · ${mission.client}` : ''}`}
                 </option>
               ))}
             </select>
