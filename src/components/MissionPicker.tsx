@@ -53,17 +53,19 @@ export const MissionRow: React.FC<MissionRowProps> = ({
         </p>
         {showStats && stats && stats.tripCount > 0 && (
           <p className="text-[11px] font-mono tabular-nums text-slate-500 mt-1 truncate">
-            {stats.tripCount} {stats.tripCount > 1 ? 'trajets' : 'trajet'}
-            <span aria-hidden="true"> · </span>
-            {stats.totalKm.toLocaleString('fr-FR')} km au total
-            {stats.currentMonthKm > 0 && (
+            {stats.currentMonthTripCount > 0 && (
               <>
+                {stats.currentMonthTripCount}{' '}
+                {stats.currentMonthTripCount > 1 ? 'trajets' : 'trajet'} ce mois
                 <span aria-hidden="true"> · </span>
                 <span className="text-blue-700 font-semibold">
                   {stats.currentMonthKm.toLocaleString('fr-FR')} km ce mois
                 </span>
+                <span aria-hidden="true"> · </span>
               </>
             )}
+            {stats.tripCount} {stats.tripCount > 1 ? 'trajets' : 'trajet'} au total ·{' '}
+            {stats.totalKm.toLocaleString('fr-FR')} km au total
           </p>
         )}
       </button>
@@ -82,7 +84,7 @@ export const MissionRow: React.FC<MissionRowProps> = ({
               type="button"
               onClick={() => onStart(mission)}
               title="Démarrer un trajet"
-              aria-label={`Démarrer un trajet pour ${mission.name}`}
+              aria-label={`Démarrer un trajet vers ${mission.name}`}
               className="min-h-[44px] min-w-[44px] px-3 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
             >
               <Navigation className="w-3.5 h-3.5" aria-hidden="true" />
@@ -171,11 +173,11 @@ export const MissionPicker: React.FC<MissionPickerProps> = ({
     <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-4">
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="text-lg font-bold text-slate-900">Choisir une mission</h2>
+          <h2 className="text-lg font-bold text-slate-900">Choisir un site</h2>
           <p className="text-xs text-slate-500 mt-0.5">
             {isShowingSubset
-              ? 'Vos dernières missions sont affichées en premier.'
-              : `${sortedMissions.length} mission${sortedMissions.length > 1 ? 's' : ''} disponible${sortedMissions.length > 1 ? 's' : ''}.`}
+              ? 'Vos derniers sites visités sont affichés en premier.'
+              : `${sortedMissions.length} site${sortedMissions.length > 1 ? 's' : ''} disponible${sortedMissions.length > 1 ? 's' : ''}.`}
           </p>
         </div>
         <button
@@ -195,8 +197,8 @@ export const MissionPicker: React.FC<MissionPickerProps> = ({
             type="search"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="Rechercher une mission, un client ou une ville…"
-            aria-label="Rechercher une mission, un client ou une ville"
+            placeholder="Rechercher un site, un client ou une ville…"
+            aria-label="Rechercher un site, un client ou une ville"
             autoComplete="off"
             enterKeyHint="search"
             className="w-full min-h-[46px] pl-10 pr-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
@@ -213,8 +215,8 @@ export const MissionPicker: React.FC<MissionPickerProps> = ({
         <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center space-y-3">
           <p className="text-sm font-medium text-slate-700">
             {missions.length === 0
-              ? 'Aucune mission enregistrée pour le moment.'
-              : 'Aucune mission ne correspond à votre recherche.'}
+              ? 'Aucun site enregistré pour le moment.'
+              : 'Aucun site ne correspond à votre recherche.'}
           </p>
           <button
             type="button"
@@ -222,7 +224,7 @@ export const MissionPicker: React.FC<MissionPickerProps> = ({
             className="min-h-[44px] px-4 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
           >
             <Plus className="w-4 h-4" />
-            <span>Créer une mission</span>
+            <span>Créer un site</span>
           </button>
         </div>
       ) : (
@@ -244,7 +246,7 @@ export const MissionPicker: React.FC<MissionPickerProps> = ({
               onClick={() => setShowAll((value) => !value)}
               className="w-full min-h-[44px] rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 transition-colors"
             >
-              {showAll ? 'Afficher seulement les récentes' : `Voir toutes les missions (${sortedMissions.length})`}
+              {showAll ? 'Afficher seulement les récents' : `Voir tous les sites (${sortedMissions.length})`}
             </button>
           )}
         </>

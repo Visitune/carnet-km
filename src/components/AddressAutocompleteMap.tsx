@@ -287,7 +287,7 @@ export const AddressAutocompleteMap: React.FC<AddressAutocompleteMapProps> = ({
       {!readOnlyMap && (
         <div className="relative">
           <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-            Adresse de la mission
+            Adresse du site
           </label>
           <p className="text-[11px] text-slate-500 mb-1.5">
             Tape l'adresse exacte (n° + rue + ville). Pour un site précis non proposé (usine,

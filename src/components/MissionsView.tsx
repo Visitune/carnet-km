@@ -58,6 +58,7 @@ export const MissionsView: React.FC<MissionsViewProps> = ({
       null,
     [sortedAndFiltered, previewMissionId]
   );
+  const previewStats = previewMission ? missionStats[previewMission.id] : undefined;
 
   useEffect(() => {
     setShowPreviewMap(false);
@@ -67,9 +68,9 @@ export const MissionsView: React.FC<MissionsViewProps> = ({
     <div className="space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl font-bold text-slate-900">Missions enregistrées</h2>
+          <h2 className="text-xl font-bold text-slate-900">Sites</h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Vos lieux habituels, prêts à relancer en un geste.
+            Vos usines et clients habituels, prêts à relancer en un geste.
           </p>
         </div>
         <button
@@ -78,7 +79,7 @@ export const MissionsView: React.FC<MissionsViewProps> = ({
           className="min-h-[48px] px-4 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap shrink-0"
         >
           <Plus className="w-4 h-4" />
-          <span>Nouvelle mission</span>
+          <span>Nouveau site</span>
         </button>
       </div>
 
@@ -91,7 +92,7 @@ export const MissionsView: React.FC<MissionsViewProps> = ({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Filtrer par nom, client ou adresse…"
-              aria-label="Filtrer les missions par nom, client ou adresse"
+              aria-label="Filtrer les sites par nom, client ou adresse"
               autoComplete="off"
               enterKeyHint="search"
               className="w-full min-h-[44px] pl-10 pr-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
@@ -107,11 +108,11 @@ export const MissionsView: React.FC<MissionsViewProps> = ({
             <div className="py-10 text-center space-y-2">
               <p className="text-sm font-medium text-slate-700">
                 {missions.length === 0
-                  ? 'Aucune mission pour le moment.'
-                  : 'Aucun résultat pour cette recherche.'}
+                  ? 'Aucun site pour le moment.'
+                  : 'Aucun site ne correspond à cette recherche.'}
               </p>
               <p className="text-xs text-slate-500">
-                Ajoutez vos clients réguliers avec leur adresse pour démarrer un trajet en un geste.
+                Ajoutez vos sites réguliers avec leur adresse pour démarrer un trajet en un geste.
               </p>
             </div>
           ) : (
@@ -142,7 +143,7 @@ export const MissionsView: React.FC<MissionsViewProps> = ({
             <>
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="text-xs font-semibold text-slate-500">Détail mission</p>
+                  <p className="text-xs font-semibold text-slate-500">Détail du site</p>
                   <h3 className="text-base font-bold text-slate-900 truncate mt-0.5">
                     {previewMission.name}
                   </h3>
@@ -152,6 +153,18 @@ export const MissionsView: React.FC<MissionsViewProps> = ({
                   <p className="text-[11px] text-slate-500 mt-0.5">
                     {previewMission.address}
                   </p>
+                  {previewStats && (
+                    <p className="text-[11px] font-mono tabular-nums text-slate-500 mt-2">
+                      {previewStats.currentMonthTripCount}{' '}
+                      {previewStats.currentMonthTripCount > 1 ? 'trajets' : 'trajet'} ce mois
+                      <span aria-hidden="true"> · </span>
+                      <span className="font-semibold text-blue-700">
+                        {previewStats.currentMonthKm.toLocaleString('fr-FR')} km ce mois
+                      </span>
+                      <span aria-hidden="true"> · </span>
+                      {previewStats.totalKm.toLocaleString('fr-FR')} km au total
+                    </p>
+                  )}
                 </div>
                 <a
                   href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
@@ -185,13 +198,13 @@ export const MissionsView: React.FC<MissionsViewProps> = ({
                   className="w-full min-h-[48px] rounded-xl border border-dashed border-slate-300 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700 inline-flex items-center justify-center gap-2 transition-colors"
                 >
                   <MapPin className="w-4 h-4 text-blue-700" />
-                  <span>Afficher la carte de cette mission</span>
+                  <span>Afficher la carte de ce site</span>
                 </button>
               )}
             </>
           ) : (
             <div className="py-10 text-center text-xs text-slate-500">
-              Sélectionnez une mission pour afficher sa localisation sur la carte.
+              Sélectionnez un site pour afficher sa localisation sur la carte.
             </div>
           )}
         </div>

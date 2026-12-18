@@ -355,7 +355,7 @@ export default function App() {
         if (!options?.silent) {
           setToast({
             type: 'success',
-            message: `Données synchronisées (${loadedMissions.length} missions, ${loadedTrips.length} trajets).`,
+            message: `Données synchronisées (${loadedMissions.length} sites, ${loadedTrips.length} trajets).`,
           });
         }
       } catch (err: unknown) {
@@ -546,12 +546,12 @@ export default function App() {
         setPendingMutation(null);
         setToast({
           type: 'success',
-          message: `Mission « ${pendingMutation.draft.name} » ajoutée à votre Google Sheet.`,
+          message: `Site « ${pendingMutation.draft.name} » ajouté à votre Google Sheet.`,
         });
       } else if (pendingMutation.kind === 'update-mission') {
         const { draft } = pendingMutation;
         if (!draft.id || !draft.rowNumber) {
-          throw new Error('Ligne de mission introuvable.');
+          throw new Error('Ligne du site introuvable.');
         }
         await updateMissionRow(activeToken, workspace.spreadsheetId, {
           id: draft.id,
@@ -569,12 +569,12 @@ export default function App() {
         setPendingMutation(null);
         setToast({
           type: 'success',
-          message: `Mission « ${draft.name} » mise à jour.`,
+          message: `Site « ${draft.name} » mis à jour.`,
         });
       } else if (pendingMutation.kind === 'delete-mission') {
         const { mission } = pendingMutation;
         if (!mission.rowNumber) {
-          throw new Error('Ligne de mission introuvable.');
+          throw new Error('Ligne du site introuvable.');
         }
         await deleteMissionRow(
           activeToken,
@@ -590,7 +590,7 @@ export default function App() {
         setPendingMutation(null);
         setToast({
           type: 'success',
-          message: `Mission « ${mission.name} » supprimée de la Google Sheet.`,
+          message: `Site « ${mission.name} » supprimé de la Google Sheet.`,
         });
       } else if (pendingMutation.kind === 'update-trip') {
         await updateTripRow(activeToken, workspace.spreadsheetId, pendingMutation.trip);
@@ -679,7 +679,7 @@ export default function App() {
           : 'La photo d’arrivée sera ajoutée dans votre dossier Google Drive « Suivi Kilométrage » et une ligne sera ajoutée dans l’onglet Trajets de votre Google Sheet.',
         details: [
           {
-            label: 'Mission',
+            label: 'Site',
             value: options.isRoundTrip ? `${t.mission.name} (Aller-Retour)` : t.mission.name,
           },
           { label: 'Départ', value: `${t.startKm.toLocaleString('fr-FR')} km` },
@@ -696,11 +696,11 @@ export default function App() {
     }
     if (pendingMutation.kind === 'create-mission') {
       return {
-        title: 'Ajouter cette mission ?',
+        title: 'Ajouter ce site ?',
         description:
-          "Cette mission sera enregistrée dans l'onglet Missions de votre Google Sheet pour pouvoir être réutilisée à chaque trajet.",
+          "Ce site sera enregistré dans l'onglet technique « Missions » de votre Google Sheet pour pouvoir être réutilisé à chaque trajet.",
         details: [
-          { label: 'Mission', value: pendingMutation.draft.name },
+          { label: 'Site', value: pendingMutation.draft.name },
           { label: 'Client', value: pendingMutation.draft.client },
           { label: 'Adresse', value: pendingMutation.draft.address },
         ],
@@ -710,11 +710,11 @@ export default function App() {
     }
     if (pendingMutation.kind === 'update-mission') {
       return {
-        title: 'Mettre à jour la mission ?',
+        title: 'Mettre à jour ce site ?',
         description:
-          "Les informations de cette mission seront modifiées dans l'onglet Missions de votre Google Sheet.",
+          "Les informations de ce site seront modifiées dans l'onglet technique « Missions » de votre Google Sheet.",
         details: [
-          { label: 'Mission', value: pendingMutation.draft.name },
+          { label: 'Site', value: pendingMutation.draft.name },
           { label: 'Client', value: pendingMutation.draft.client },
           { label: 'Adresse', value: pendingMutation.draft.address },
         ],
@@ -724,11 +724,11 @@ export default function App() {
     }
     if (pendingMutation.kind === 'delete-mission') {
       return {
-        title: 'Supprimer cette mission ?',
+        title: 'Supprimer ce site ?',
         description:
           "La ligne correspondante sera supprimée de l'onglet Missions de votre Google Sheet. Les trajets passés dans l'onglet Trajets ne sont pas modifiés.",
         details: [
-          { label: 'Mission', value: pendingMutation.mission.name },
+          { label: 'Site', value: pendingMutation.mission.name },
           { label: 'Client', value: pendingMutation.mission.client },
         ],
         confirmLabel: 'Supprimer',
@@ -741,7 +741,7 @@ export default function App() {
         description:
           'Les informations et le commentaire de ce trajet seront mis à jour dans votre Google Sheet. Les photos existantes sont conservées.',
         details: [
-          { label: 'Mission', value: pendingMutation.trip.missionName },
+          { label: 'Site', value: pendingMutation.trip.missionName },
           { label: 'Distance', value: `${pendingMutation.trip.distanceKm.toLocaleString('fr-FR')} km` },
           ...(pendingMutation.trip.notes
             ? [{ label: 'Commentaire', value: pendingMutation.trip.notes }]
@@ -757,7 +757,7 @@ export default function App() {
         description:
           'La ligne du trajet sera supprimée de Google Sheets. Les photos déjà archivées dans Google Drive seront conservées.',
         details: [
-          { label: 'Mission', value: pendingMutation.trip.missionName },
+          { label: 'Site', value: pendingMutation.trip.missionName },
           { label: 'Date', value: pendingMutation.trip.date },
           { label: 'Distance', value: `${pendingMutation.trip.distanceKm.toLocaleString('fr-FR')} km` },
         ],
@@ -770,7 +770,7 @@ export default function App() {
       description:
         'La photo de départ et le kilométrage en attente seront effacés. Rien n’a encore été écrit dans Google Drive ou Google Sheets.',
       details: activeTrip
-        ? [{ label: 'Mission', value: activeTrip.mission.name }]
+        ? [{ label: 'Site', value: activeTrip.mission.name }]
         : undefined,
       confirmLabel: 'Annuler le trajet',
       destructive: true,
@@ -794,17 +794,6 @@ export default function App() {
           <nav className="hidden md:flex items-center gap-6 text-sm font-medium">
             <button
               type="button"
-              onClick={() => setActiveTab('trip')}
-              className={`whitespace-nowrap shrink-0 py-1 transition-colors ${
-                activeTab === 'trip'
-                  ? 'text-blue-700 font-semibold underline underline-offset-8 decoration-2'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Nouveau trajet
-            </button>
-            <button
-              type="button"
               onClick={() => setActiveTab('missions')}
               className={`whitespace-nowrap shrink-0 py-1 transition-colors ${
                 activeTab === 'missions'
@@ -812,7 +801,18 @@ export default function App() {
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Missions
+              Sites
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('trip')}
+              className={`whitespace-nowrap shrink-0 px-3 py-1.5 rounded-xl transition-colors ${
+                activeTab === 'trip'
+                  ? 'bg-blue-700 text-white font-semibold shadow-sm'
+                  : 'bg-blue-50 text-blue-700 hover:bg-blue-100'
+              }`}
+            >
+              Démarrer
             </button>
             <button
               type="button"
@@ -823,7 +823,7 @@ export default function App() {
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Mes trajets
+              Trajets
             </button>
           </nav>
 
@@ -983,13 +983,13 @@ export default function App() {
                       setActiveTab('trip');
                       setToast({
                         type: 'success',
-                        message: `Mission « ${matchedMission.name} » prête pour un nouveau trajet.`,
+                        message: `Site « ${matchedMission.name} » prêt pour un nouveau trajet.`,
                       });
                     } else {
                       setActiveTab('missions');
                       setToast({
                         type: 'error',
-                        message: `La mission « ${trip.missionName} » n'est plus dans votre liste. Créez-la ou choisissez-en une autre.`,
+                        message: `Le site « ${trip.missionName} » n'est plus dans votre liste. Créez-le ou choisissez-en un autre.`,
                       });
                     }
                   }}
@@ -1006,24 +1006,26 @@ export default function App() {
         >
           <button
             type="button"
-            onClick={() => setActiveTab('trip')}
-            className={`flex flex-col items-center justify-center min-h-[44px] transition-colors ${
-              activeTab === 'trip' ? 'text-blue-700' : 'text-slate-500'
-            }`}
-          >
-            <Navigation className="w-5 h-5" />
-            <span className="text-[11px] font-semibold mt-0.5">Nouveau</span>
-          </button>
-
-          <button
-            type="button"
             onClick={() => setActiveTab('missions')}
             className={`flex flex-col items-center justify-center min-h-[44px] transition-colors ${
               activeTab === 'missions' ? 'text-blue-700' : 'text-slate-500'
             }`}
           >
             <ClipboardList className="w-5 h-5" />
-            <span className="text-[11px] font-semibold mt-0.5">Missions</span>
+            <span className="text-[11px] font-semibold mt-0.5">Sites</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('trip')}
+            className={`m-1 flex flex-col items-center justify-center min-h-[44px] rounded-xl transition-colors ${
+              activeTab === 'trip'
+                ? 'bg-blue-700 text-white shadow-sm'
+                : 'text-blue-700 hover:bg-blue-50'
+            }`}
+          >
+            <Navigation className="w-5 h-5" />
+            <span className="text-[11px] font-semibold mt-0.5">Démarrer</span>
           </button>
 
           <button
@@ -1034,7 +1036,7 @@ export default function App() {
             }`}
           >
             <History className="w-5 h-5" />
-            <span className="text-[11px] font-semibold mt-0.5">Mes trajets</span>
+            <span className="text-[11px] font-semibold mt-0.5">Trajets</span>
           </button>
         </nav>
 

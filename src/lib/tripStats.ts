@@ -39,6 +39,7 @@ export interface YearlyTripGroup {
 export interface MissionUsageStats {
   tripCount: number;
   totalKm: number;
+  currentMonthTripCount: number;
   currentMonthKm: number;
   lastTripTimestamp: number;
   lastTripDateLabel: string;
@@ -464,6 +465,7 @@ export function computeMissionStats(
       statsByMissionKey[key] = {
         tripCount: 0,
         totalKm: 0,
+        currentMonthTripCount: 0,
         currentMonthKm: 0,
         lastTripTimestamp: 0,
         lastTripDateLabel: '',
@@ -477,6 +479,7 @@ export function computeMissionStats(
     const parsed = parseFrenchTripDate(trip.date);
     if (parsed) {
       if (getMonthKey(parsed) === nowMonthKey) {
+        entry.currentMonthTripCount += 1;
         entry.currentMonthKm += trip.distanceKm || 0;
       }
       const ts = parsed.getTime();
@@ -493,6 +496,7 @@ export function computeMissionStats(
     byId[m.id] = found || {
       tripCount: 0,
       totalKm: 0,
+      currentMonthTripCount: 0,
       currentMonthKm: 0,
       lastTripTimestamp: 0,
       lastTripDateLabel: '',

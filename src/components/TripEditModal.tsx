@@ -177,7 +177,7 @@ export const TripEditModal: React.FC<TripEditModalProps> = ({
 
           <div>
             <label htmlFor="trip-edit-mission" className="block text-xs font-semibold text-slate-700 mb-1.5">
-              Mission
+              Site
             </label>
             <select
               id="trip-edit-mission"

@@ -302,7 +302,7 @@ export const TripFlowView: React.FC<TripFlowViewProps> = ({
     );
   }
 
-  // No active trip -> Choose mission + start odometer photo
+  // No active trip -> Choose site + start odometer photo
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start min-w-0">
       <div className="lg:col-span-6 min-w-0">
@@ -321,7 +321,7 @@ export const TripFlowView: React.FC<TripFlowViewProps> = ({
           <>
             <div className="bg-white border border-slate-200 rounded-2xl p-4 flex items-center justify-between gap-3">
               <div className="min-w-0">
-                <p className="text-xs font-semibold text-blue-700">Mission sélectionnée</p>
+                <p className="text-xs font-semibold text-blue-700">Site sélectionné</p>
                 <p className="text-sm font-bold text-slate-900 truncate mt-0.5">
                   {selectedMission.name}
                 </p>
@@ -360,7 +360,7 @@ export const TripFlowView: React.FC<TripFlowViewProps> = ({
               2. Photo compteur au départ
             </p>
             <p className="text-xs text-slate-500 leading-relaxed">
-              Sélectionnez ou créez d&apos;abord une mission à gauche pour photographier votre compteur de départ.
+              Sélectionnez ou créez d&apos;abord un site à gauche pour photographier votre compteur de départ.
             </p>
           </div>
         )}

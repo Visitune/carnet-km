@@ -224,7 +224,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
     if (visibleTripsFlat.length === 0) return;
     const headers = [
       'Date',
-      'Mission',
+      'Site',
       'Client',
       'Adresse',
       'Km Départ',
@@ -388,7 +388,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                       <button
                         type="button"
                         onClick={() => onRepeatTrip(trip)}
-                        title="Relancer cette mission"
+                        title="Relancer ce site"
                         className="min-h-[40px] px-2.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold inline-flex items-center gap-1 transition-colors whitespace-nowrap"
                       >
                         <RotateCw className="w-3.5 h-3.5" />
@@ -496,9 +496,9 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
     <div className="min-w-0 space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl font-bold text-slate-900">Mes trajets</h2>
+          <h2 className="text-xl font-bold text-slate-900">Trajets</h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Vos trajets regroupés par mission et client. Recherche par date ou commentaire.
+            Vos trajets regroupés par site et client. Recherche par date ou commentaire.
           </p>
         </div>
 
@@ -641,7 +641,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                     {cand.name} {isCurrent ? '(actif)' : ''}
                   </p>
                   <p className="text-[11px] font-mono tabular-nums text-slate-500 mt-0.5">
-                    {cand.missionsCount} missions · {cand.tripsCount} trajets
+                    {cand.missionsCount} sites · {cand.tripsCount} trajets
                   </p>
                 </button>
               );
@@ -786,7 +786,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Rechercher une mission, un client, une date, une note..."
+              placeholder="Rechercher un site, un client, une date, une note…"
               className="w-full min-h-[44px] pl-10 pr-9 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
             />
             {searchQuery && (
@@ -802,12 +802,12 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
           </div>
 
           <select
-            aria-label="Filtrer par mission"
+            aria-label="Filtrer par site"
             value={selectedMissionFilter}
             onChange={(e) => setSelectedMissionFilter(e.target.value)}
             className="min-h-[44px] px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-blue-600 sm:max-w-[220px]"
           >
-            <option value="all">Toutes les missions</option>
+            <option value="all">Tous les sites</option>
             {uniqueMissionFilters.map(([key, label]) => (
               <option key={key} value={key}>
                 {label}
@@ -905,7 +905,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
             </button>
           ) : (
             <p className="text-xs text-slate-500">
-              Vos trajets validés apparaîtront ici regroupés par mission, puis par mois et par jour.
+              Vos trajets validés apparaîtront ici regroupés par site, puis par mois et par jour.
             </p>
           )}
         </div>

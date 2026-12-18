@@ -57,7 +57,7 @@ export const MissionSheetModal: React.FC<MissionSheetModalProps> = ({
     const cleanAddress = address.trim();
 
     if (!cleanName) {
-      setError('Veuillez saisir un nom pour la mission.');
+      setError('Veuillez saisir un nom pour le site.');
       return;
     }
     if (!cleanAddress) {
@@ -88,7 +88,7 @@ export const MissionSheetModal: React.FC<MissionSheetModalProps> = ({
           <div className="w-10 h-1.5 bg-slate-200 rounded-full mx-auto mb-3 sm:hidden" />
           <div className="flex items-center justify-between gap-3">
             <h2 id="mission-modal-title" className="text-lg font-bold text-slate-900">
-              {editingMission ? 'Modifier la mission' : 'Nouvelle mission'}
+              {editingMission ? 'Modifier le site' : 'Nouveau site'}
             </h2>
             <button
               type="button"
@@ -108,7 +108,7 @@ export const MissionSheetModal: React.FC<MissionSheetModalProps> = ({
                 htmlFor="mission-name"
                 className="block text-xs font-semibold text-slate-700 mb-1.5"
               >
-                Nom de la mission
+                Nom du site
               </label>
               <input
                 id="mission-name"
@@ -177,7 +177,7 @@ export const MissionSheetModal: React.FC<MissionSheetModalProps> = ({
               type="submit"
               className="w-full sm:flex-1 min-h-[48px] px-4 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-sm font-semibold transition-colors"
             >
-              {editingMission ? 'Enregistrer les modifications' : 'Ajouter la mission'}
+              {editingMission ? 'Enregistrer les modifications' : 'Ajouter le site'}
             </button>
           </div>
         </form>
