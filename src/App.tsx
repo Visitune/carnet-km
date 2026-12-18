@@ -479,10 +479,14 @@ export default function App() {
           ? `${tripDraft.mission.name} (Aller-Retour)`
           : tripDraft.mission.name;
 
-        const formattedDate = new Date(arrivalPhoto.capturedAt).toLocaleString('fr-FR', {
-          dateStyle: 'short',
-          timeStyle: 'short',
-        });
+        // Date écrite en ISO : Google Sheets l'interprète à l'identique quelle que soit sa locale
+        const arrivalDate = new Date(arrivalPhoto.capturedAt);
+        const pad2 = (n: number) => String(n).padStart(2, '0');
+        const formattedDate = `${arrivalDate.getFullYear()}-${pad2(
+          arrivalDate.getMonth() + 1
+        )}-${pad2(arrivalDate.getDate())} ${pad2(arrivalDate.getHours())}:${pad2(
+          arrivalDate.getMinutes()
+        )}`;
 
         const record: TripRecord = {
           id: tripDraft.tripId,

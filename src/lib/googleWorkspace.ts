@@ -695,22 +695,60 @@ export async function deleteMissionRow(
   });
 }
 
-function parseSheetNumber(raw: string | undefined): number {
+type SheetCellValue = string | number | boolean | undefined;
+
+// Nombre sérial Google Sheets : jours écoulés depuis le 30/12/1899.
+// 25569 jours séparent le 30/12/1899 du 01/01/1970.
+const SHEETS_SERIAL_EPOCH_OFFSET_DAYS = 25569;
+
+function sheetSerialToDate(serial: number): Date {
+  // Arrondi à la seconde : évite les artefacts flottants du sérial (14:29:59.99)
+  const ms = Math.round(((serial - SHEETS_SERIAL_EPOCH_OFFSET_DAYS) * 86400000) / 1000) * 1000;
+  return new Date(ms);
+}
+
+/**
+ * Convertit un nombre sérial Google Sheets en chaîne « JJ/MM/AAAA [HH:MM] ».
+ * On lit les composants en UTC : le sérial encode l'heure « murale » du classeur,
+ * et ce choix évite tout décalage lié au fuseau du navigateur.
+ */
+export function formatSheetSerialDate(serial: number): string {
+  if (!Number.isFinite(serial)) return '';
+  const d = sheetSerialToDate(serial);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const datePart = `${pad(d.getUTCDate())}/${pad(d.getUTCMonth() + 1)}/${d.getUTCFullYear()}`;
+  if (d.getUTCHours() === 0 && d.getUTCMinutes() === 0 && d.getUTCSeconds() === 0) {
+    return datePart;
+  }
+  return `${datePart} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
+}
+
+function parseSheetNumber(raw: SheetCellValue): number {
+  if (typeof raw === 'number') return Number.isFinite(raw) ? raw : 0;
   if (!raw) return 0;
   const cleaned = String(raw).replace(/\s+/g, '').replace(',', '.');
   const num = Number(cleaned);
   return Number.isFinite(num) ? num : 0;
 }
 
+function sheetCellToString(raw: SheetCellValue): string {
+  if (raw === undefined || raw === null || raw === false) return '';
+  return String(raw);
+}
+
 export async function fetchTrips(
   accessToken: string,
   spreadsheetId: string
 ): Promise<TripRecord[]> {
+  // UNFORMATTED_VALUE : les dates sont renvoyées en nombre sérial,
+  // indépendamment de la locale du classeur (plus de jour/mois inversés).
   const res = await googleFetch(
-    `${SHEETS_API}/${spreadsheetId}/values/${encodeURIComponent(`${TAB_TRAJETS}!A2:K`)}`,
+    `${SHEETS_API}/${spreadsheetId}/values/${encodeURIComponent(
+      `${TAB_TRAJETS}!A2:K`
+    )}?valueRenderOption=UNFORMATTED_VALUE`,
     accessToken
   );
-  const data = (await res.json()) as { values?: string[][] };
+  const data = (await res.json()) as { values?: SheetCellValue[][] };
   const rows = data.values ?? [];
 
   return rows
@@ -718,18 +756,22 @@ export async function fetchTrips(
       const startKm = parseSheetNumber(row[5]);
       const endKm = parseSheetNumber(row[6]);
       const distanceKm = parseSheetNumber(row[7]) || Math.max(0, endKm - startKm);
+      const rawDate = row[1];
       return {
-        id: row[0] || `trip-${idx + 2}`,
-        date: row[1] || '',
-        missionName: row[2] || '',
-        client: row[3] || '',
-        address: row[4] || '',
+        id: sheetCellToString(row[0]) || `trip-${idx + 2}`,
+        date:
+          typeof rawDate === 'number'
+            ? formatSheetSerialDate(rawDate)
+            : sheetCellToString(rawDate),
+        missionName: sheetCellToString(row[2]),
+        client: sheetCellToString(row[3]),
+        address: sheetCellToString(row[4]),
         startKm,
         endKm,
         distanceKm,
-        startPhotoUrl: row[8] || '',
-        endPhotoUrl: row[9] || '',
-        notes: row[10] || '',
+        startPhotoUrl: sheetCellToString(row[8]),
+        endPhotoUrl: sheetCellToString(row[9]),
+        notes: sheetCellToString(row[10]),
       };
     })
     .filter((t) => t.missionName.trim().length > 0 || t.endKm > 0)

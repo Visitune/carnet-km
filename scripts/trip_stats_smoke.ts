@@ -1,0 +1,87 @@
+import {
+  parseFrenchTripDate,
+  groupTripsByMonth,
+  groupTripsByYear,
+  buildDateSearchText,
+  normalizeText,
+  sortTripsByDateDesc,
+} from '../src/lib/tripStats';
+import { formatSheetSerialDate } from '../src/lib/googleWorkspace';
+import type { TripRecord } from '../src/types';
+
+let failures = 0;
+function check(label: string, actual: unknown, expected: unknown) {
+  const a = JSON.stringify(actual);
+  const e = JSON.stringify(expected);
+  if (a === e) {
+    console.log(`PASS ${label}`);
+  } else {
+    failures += 1;
+    console.log(`FAIL ${label} -> ${a} (attendu ${e})`);
+  }
+}
+
+function fr(year: number, month1: number, day: number, h = 12, m = 0) {
+  return `${String(day).padStart(2, '0')}/${String(month1).padStart(2, '0')}/${year} ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
+
+const fmt = (d: Date | null) => (d ? fr(d.getFullYear(), d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes()) : null);
+
+// parseFrenchTripDate
+check('FR date+heure', fmt(parseFrenchTripDate('12/05/2026 14:30')), fr(2026, 5, 12, 14, 30));
+check('FR date seule', fmt(parseFrenchTripDate('12/05/2026')), fr(2026, 5, 12, 12, 0));
+check('FR année 2 chiffres', fmt(parseFrenchTripDate('12/05/26')), fr(2026, 5, 12, 12, 0));
+check('FR heure 14H30', fmt(parseFrenchTripDate('12/05/2026 14H30')), fr(2026, 5, 12, 14, 30));
+check('US 5/23/2026 (23 mai)', fmt(parseFrenchTripDate('5/23/2026')), fr(2026, 5, 23, 12, 0));
+check('US 5/23/2026 2:30 pm', fmt(parseFrenchTripDate('5/23/2026 2:30 pm')), fr(2026, 5, 23, 14, 30));
+check('date invalide 32/13/2024 -> null', fmt(parseFrenchTripDate('32/13/2024')), null);
+check('31/02/2026 -> null (pas de débordement)', fmt(parseFrenchTripDate('31/02/2026')), null);
+check('ISO 2026-05-12 14:30', fmt(parseFrenchTripDate('2026-05-12 14:30')), fr(2026, 5, 12, 14, 30));
+check('ISO 2026-05-12T14:30', fmt(parseFrenchTripDate('2026-05-12T14:30')), fr(2026, 5, 12, 14, 30));
+check('texte vide -> null', fmt(parseFrenchTripDate('')), null);
+check('texte absurde -> null', fmt(parseFrenchTripDate('bientôt')), null);
+
+// Recherche par date
+const haystack = buildDateSearchText('12/05/2026 14:30');
+check('recherche 12/05', haystack.includes('12/05'), true);
+check('recherche mai (sans accent)', haystack.includes('mai'), true);
+check('recherche 2026', haystack.includes('2026'), true);
+check('recherche année absente', haystack.includes('1999'), false);
+check('accents : ecole vs École', normalizeText('École').includes('ecole'), true);
+
+// Serial Sheets : aller-retour 12/05/2026 14:30
+const ms = Date.UTC(2026, 4, 12, 14, 30) - Date.UTC(1899, 11, 30);
+const serial = ms / 86400000;
+check('serial Sheets -> JJ/MM/AAAA HH:MM', formatSheetSerialDate(serial), '12/05/2026 14:30');
+const serialDay = (Date.UTC(2026, 4, 12) - Date.UTC(1899, 11, 30)) / 86400000;
+check('serial date seule -> JJ/MM/AAAA', formatSheetSerialDate(serialDay), '12/05/2026');
+
+// Regroupement année > mois > jour
+const trips: TripRecord[] = [
+  { id: 'a', date: '03/01/2026 09:00', missionName: 'T1', client: '', address: '', startKm: 0, endKm: 10, distanceKm: 10, startPhotoUrl: '', endPhotoUrl: '' },
+  { id: 'b', date: '05/01/2026 10:00', missionName: 'T2', client: '', address: '', startKm: 10, endKm: 30, distanceKm: 20, startPhotoUrl: '', endPhotoUrl: '' },
+  { id: 'c', date: '05/01/2026 16:00', missionName: 'T3', client: '', address: '', startKm: 30, endKm: 40, distanceKm: 10, startPhotoUrl: '', endPhotoUrl: '' },
+  { id: 'd', date: '10/03/2025 08:00', missionName: 'T4', client: '', address: '', startKm: 0, endKm: 5, distanceKm: 5, startPhotoUrl: '', endPhotoUrl: '' },
+  { id: 'e', date: 'date illisible', missionName: 'T5', client: '', address: '', startKm: 0, endKm: 2, distanceKm: 2, startPhotoUrl: '', endPhotoUrl: '' },
+];
+
+const years = groupTripsByYear(trips);
+check('années triées desc + inconnu en dernier', years.map((y) => y.yearKey), ['2026', '2025', 'inconnu']);
+check('total annuel 2026', years[0].totalKm, 40);
+
+const months = groupTripsByMonth(trips);
+check('mois triés desc', months.map((m) => m.monthKey), ['2026-01', '2025-03', 'inconnu']);
+check('total mois 2026-01', months[0].totalKm, 40);
+
+const days = months[0].byDay;
+check('jours triés desc dans le mois', days.map((d) => d.dayKey), ['2026-01-05', '2026-01-03']);
+check('ordre des trajets du 05/01 (heure décroissante)', days[0].trips.map((t) => t.id), ['c', 'b']);
+check('libellé jour', days[0].dayLabel.includes('5') && days[0].dayLabel.toLowerCase().includes('janvier'), true);
+
+check('tri global desc', sortTripsByDateDesc(trips).map((t) => t.id), ['c', 'b', 'a', 'd', 'e']);
+
+if (failures > 0) {
+  console.log(`\n${failures} test(s) en échec`);
+  process.exit(1);
+}
+console.log('\nTous les tests passent ✅');

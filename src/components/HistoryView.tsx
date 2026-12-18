@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Camera,
   ChevronDown,
@@ -14,7 +14,14 @@ import {
   SlidersHorizontal,
   X,
 } from 'lucide-react';
-import { groupTripsByMonth } from '../lib/tripStats';
+import {
+  buildDateSearchText,
+  groupTripsByMonth,
+  groupTripsByYear,
+  normalizeText,
+  tripYearKey,
+} from '../lib/tripStats';
+import type { MonthlyTripGroup } from '../lib/tripStats';
 import type { TripRecord, WorkspaceHandles } from '../types';
 
 const KM_RATE_STORAGE_KEY = 'carnet_km_rate_eur_v1';
@@ -51,6 +58,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   const [selectedMonth, setSelectedMonth] = useState<string>('all');
   const [selectedMissionFilter, setSelectedMissionFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [selectedYear, setSelectedYear] = useState<string>('all');
   const [viewMode, setViewMode] = useState<'trips' | 'by-mission'>('trips');
 
   const [showRateSettings, setShowRateSettings] = useState(false);
@@ -82,6 +90,11 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
     }
   };
 
+  // Changement d'année : on repart sur tous les mois
+  useEffect(() => {
+    setSelectedMonth('all');
+  }, [selectedYear]);
+
   // Available mission names for quick filtering
   const uniqueMissionNames = useMemo(() => {
     const names = new Set<string>();
@@ -91,28 +104,43 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
     return Array.from(names).sort((a, b) => a.localeCompare(b, 'fr'));
   }, [trips]);
 
-  // All months from unfiltered trips for the month selector bar
+  // Années disponibles pour la barre de sélection (tous trajets)
+  const allYearTabs = useMemo(() => {
+    return groupTripsByYear(trips).map((g) => ({
+      yearKey: g.yearKey,
+      shortLabel: g.shortLabel,
+      fullLabel: g.yearLabel,
+    }));
+  }, [trips]);
+
+  // Mois disponibles, limités à l'année sélectionnée
+  const yearFilteredTrips = useMemo(() => {
+    if (selectedYear === 'all') return trips;
+    return trips.filter((t) => tripYearKey(t) === selectedYear);
+  }, [trips, selectedYear]);
+
   const allMonthTabs = useMemo(() => {
-    return groupTripsByMonth(trips).map((g) => ({
+    return groupTripsByMonth(yearFilteredTrips).map((g) => ({
       monthKey: g.monthKey,
       shortLabel: g.shortLabel,
       fullLabel: g.monthLabel,
     }));
-  }, [trips]);
+  }, [yearFilteredTrips]);
 
-  // Filtered trips based on search, mission dropdown, and month selector
+  // Recherche insensible aux accents, y compris sur la date (12/05, mai, 2026...)
   const filteredTrips = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = normalizeText(searchQuery.trim());
     return trips.filter((t) => {
       if (selectedMissionFilter !== 'all' && t.missionName.trim() !== selectedMissionFilter) {
         return false;
       }
       if (q) {
         const matches =
-          t.missionName.toLowerCase().includes(q) ||
-          t.client.toLowerCase().includes(q) ||
-          t.address.toLowerCase().includes(q) ||
-          (t.notes || '').toLowerCase().includes(q);
+          normalizeText(t.missionName).includes(q) ||
+          normalizeText(t.client).includes(q) ||
+          normalizeText(t.address).includes(q) ||
+          normalizeText(t.notes).includes(q) ||
+          buildDateSearchText(t.date).includes(q);
         if (!matches) return false;
       }
       return true;
@@ -120,10 +148,41 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   }, [trips, selectedMissionFilter, searchQuery]);
 
   const groupedMonths = useMemo(() => {
-    const groups = groupTripsByMonth(filteredTrips);
+    const base =
+      selectedYear === 'all'
+        ? filteredTrips
+        : filteredTrips.filter((t) => tripYearKey(t) === selectedYear);
+    const groups = groupTripsByMonth(base);
     if (selectedMonth === 'all') return groups;
     return groups.filter((g) => g.monthKey === selectedMonth);
-  }, [filteredTrips, selectedMonth]);
+  }, [filteredTrips, selectedYear, selectedMonth]);
+
+  // Regroupement des mois affichés par année (en-têtes « 2026 », « 2025 »...)
+  const yearSections = useMemo(() => {
+    const map = new Map<string, MonthlyTripGroup[]>();
+    for (const g of groupedMonths) {
+      const yearKey = g.monthKey === 'inconnu' ? 'inconnu' : g.monthKey.slice(0, 4);
+      const list = map.get(yearKey);
+      if (list) {
+        list.push(g);
+      } else {
+        map.set(yearKey, [g]);
+      }
+    }
+    return Array.from(map.entries())
+      .sort(([a], [b]) => {
+        if (a === 'inconnu') return 1;
+        if (b === 'inconnu') return -1;
+        return b.localeCompare(a);
+      })
+      .map(([yearKey, months]) => ({
+        yearKey,
+        label: yearKey === 'inconnu' ? 'Année inconnue' : yearKey,
+        totalKm: months.reduce((acc, m) => acc + m.totalKm, 0),
+        tripCount: months.reduce((acc, m) => acc + m.tripCount, 0),
+        months,
+      }));
+  }, [groupedMonths]);
 
   const visibleTripsFlat = useMemo(
     () => groupedMonths.flatMap((g) => g.trips),
@@ -140,7 +199,10 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   );
 
   const hasActiveFilters =
-    selectedMonth !== 'all' || selectedMissionFilter !== 'all' || searchQuery.trim() !== '';
+    selectedYear !== 'all' ||
+    selectedMonth !== 'all' ||
+    selectedMissionFilter !== 'all' ||
+    searchQuery.trim() !== '';
 
   const handleExportCsv = () => {
     if (visibleTripsFlat.length === 0) return;
@@ -181,7 +243,12 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    const suffix = selectedMonth !== 'all' ? selectedMonth : 'complet';
+    const suffix =
+      selectedMonth !== 'all'
+        ? selectedMonth
+        : selectedYear !== 'all'
+          ? selectedYear
+          : 'complet';
     link.download = `carnet_km_${suffix}.csv`;
     document.body.appendChild(link);
     link.click();
@@ -200,9 +267,9 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
     <div className="space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl font-bold text-slate-900">Historique par mois</h2>
+          <h2 className="text-xl font-bold text-slate-900">Historique</h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Regroupement mensuel automatique, export CSV et bilan par mission.
+            Regroupement par année, mois et jour, recherche par date, export CSV et bilan par mission.
           </p>
         </div>
 
@@ -490,7 +557,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Rechercher une mission, un client, une note..."
+              placeholder="Rechercher une mission, un client, une date, une note..."
               className="w-full min-h-[44px] pl-10 pr-9 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
             />
             {searchQuery && (
@@ -545,6 +612,36 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
           </div>
         </div>
 
+        {allYearTabs.length > 1 && (
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+            <button
+              type="button"
+              onClick={() => setSelectedYear('all')}
+              className={`min-h-[38px] px-3.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                selectedYear === 'all'
+                  ? 'bg-slate-900 text-white'
+                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+              }`}
+            >
+              Toutes les années
+            </button>
+            {allYearTabs.map((y) => (
+              <button
+                key={y.yearKey}
+                type="button"
+                onClick={() => setSelectedYear(y.yearKey)}
+                className={`min-h-[38px] px-3.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                  selectedYear === y.yearKey
+                    ? 'bg-slate-900 text-white'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                }`}
+              >
+                {y.shortLabel}
+              </button>
+            ))}
+          </div>
+        )}
+
         {allMonthTabs.length > 0 && (
           <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
             <button
@@ -593,6 +690,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
             <button
               type="button"
               onClick={() => {
+                setSelectedYear('all');
                 setSelectedMonth('all');
                 setSelectedMissionFilter('all');
                 setSearchQuery('');
@@ -609,8 +707,30 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
         </div>
       ) : (
         <div className="space-y-5">
-          {groupedMonths.map((group) => (
-            <section key={group.monthKey} className="space-y-2.5">
+          {yearSections.map((ys) => (
+            <section key={ys.yearKey} className="space-y-2.5">
+              {yearSections.length > 1 && (
+                <div className="flex items-baseline justify-between px-1 gap-2 border-b border-slate-200 pb-1.5">
+                  <h2 className="text-base font-bold text-slate-900">{ys.label}</h2>
+                  <p className="text-xs text-slate-600 font-mono tabular-nums text-right">
+                    {ys.tripCount} {ys.tripCount > 1 ? 'trajets' : 'trajet'}
+                    <span aria-hidden="true"> · </span>
+                    <span className="font-bold text-blue-700">
+                      {ys.totalKm.toLocaleString('fr-FR')} km
+                    </span>
+                    {kmRateEur > 0 && (
+                      <>
+                        <span aria-hidden="true"> · </span>
+                        <span className="font-semibold text-emerald-700">
+                          {formatEur(ys.totalKm)}
+                        </span>
+                      </>
+                    )}
+                  </p>
+                </div>
+              )}
+              {ys.months.map((group) => (
+                <div key={group.monthKey} className="space-y-2.5">
               <div className="flex items-baseline justify-between px-1 gap-2">
                 <h3 className="text-sm font-bold text-slate-900">{group.monthLabel}</h3>
                 <p className="text-xs text-slate-600 font-mono tabular-nums text-right">
@@ -670,7 +790,19 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                         </div>
                       </button>
                     ))
-                  : group.trips.map((trip) => (
+                  : group.byDay.map((dayGroup) => (
+                      <React.Fragment key={dayGroup.dayKey}>
+                        <div className="px-4 sm:px-5 py-2 bg-slate-50 flex items-baseline justify-between gap-3 border-b border-slate-100">
+                          <p className="text-xs font-semibold text-slate-700">{dayGroup.dayLabel}</p>
+                          <p className="text-[11px] font-mono tabular-nums text-slate-500 whitespace-nowrap">
+                            {dayGroup.tripCount} {dayGroup.tripCount > 1 ? 'trajets' : 'trajet'}
+                            <span aria-hidden="true"> · </span>
+                            <span className="font-semibold text-blue-700">
+                              {dayGroup.totalKm.toLocaleString('fr-FR')} km
+                            </span>
+                          </p>
+                        </div>
+                        {dayGroup.trips.map((trip) => (
                       <div
                         key={trip.id}
                         className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
@@ -755,7 +887,11 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                         </div>
                       </div>
                     ))}
+                        </React.Fragment>
+                      ))}
               </div>
+                </div>
+              ))}
             </section>
           ))}
         </div>
