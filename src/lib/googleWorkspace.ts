@@ -617,7 +617,7 @@ export async function appendMission(
   mission: Omit<Mission, 'rowNumber'>
 ): Promise<void> {
   await googleFetch(
-    `${SHEETS_API}/${spreadsheetId}/values/${encodeURIComponent(`${TAB_MISSIONS}!A:F`)}:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`,
+    `${SHEETS_API}/${spreadsheetId}/values/${encodeURIComponent(`${TAB_MISSIONS}!A:F`)}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,
     accessToken,
     {
       method: 'POST',
@@ -648,7 +648,7 @@ export async function updateMissionRow(
   }
   const range = `${TAB_MISSIONS}!A${mission.rowNumber}:F${mission.rowNumber}`;
   await googleFetch(
-    `${SHEETS_API}/${spreadsheetId}/values/${encodeURIComponent(range)}?valueInputOption=USER_ENTERED`,
+    `${SHEETS_API}/${spreadsheetId}/values/${encodeURIComponent(range)}?valueInputOption=RAW`,
     accessToken,
     {
       method: 'PUT',
@@ -772,6 +772,7 @@ export async function fetchTrips(
         startPhotoUrl: sheetCellToString(row[8]),
         endPhotoUrl: sheetCellToString(row[9]),
         notes: sheetCellToString(row[10]),
+        rowNumber: idx + 2,
       };
     })
     .filter((t) => t.missionName.trim().length > 0 || t.endKm > 0)
@@ -824,7 +825,7 @@ export async function appendTripRow(
   trip: TripRecord
 ): Promise<void> {
   await googleFetch(
-    `${SHEETS_API}/${spreadsheetId}/values/${encodeURIComponent(`${TAB_TRAJETS}!A:K`)}:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`,
+    `${SHEETS_API}/${spreadsheetId}/values/${encodeURIComponent(`${TAB_TRAJETS}!A:K`)}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,
     accessToken,
     {
       method: 'POST',
@@ -848,4 +849,80 @@ export async function appendTripRow(
       }),
     }
   );
+}
+
+async function resolveTripRowNumber(
+  accessToken: string,
+  spreadsheetId: string,
+  trip: Pick<TripRecord, 'id' | 'rowNumber'>
+): Promise<number> {
+  const res = await googleFetch(
+    `${SHEETS_API}/${spreadsheetId}/values/${encodeURIComponent(`${TAB_TRAJETS}!A2:A`)}?valueRenderOption=UNFORMATTED_VALUE`,
+    accessToken
+  );
+  const data = (await res.json()) as { values?: SheetCellValue[][] };
+  const idIndex = (data.values || []).findIndex((row) => sheetCellToString(row[0]) === trip.id);
+  if (idIndex >= 0) return idIndex + 2;
+  // Les anciennes lignes sans identifiant utilisent un identifiant de secours
+  // calculé à partir de leur position. Pour les trajets identifiés, on refuse
+  // d'écrire sur une ligne devenue obsolète après une modification manuelle.
+  if (trip.rowNumber && trip.id.startsWith('trip-')) return trip.rowNumber;
+  throw new Error('Ligne du trajet introuvable. Actualisez puis réessayez.');
+}
+
+export async function updateTripRow(
+  accessToken: string,
+  spreadsheetId: string,
+  trip: TripRecord
+): Promise<void> {
+  const rowNumber = await resolveTripRowNumber(accessToken, spreadsheetId, trip);
+  const range = `${TAB_TRAJETS}!A${rowNumber}:K${rowNumber}`;
+  await googleFetch(
+    `${SHEETS_API}/${spreadsheetId}/values/${encodeURIComponent(range)}?valueInputOption=RAW`,
+    accessToken,
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        values: [[
+          trip.id,
+          trip.date,
+          trip.missionName,
+          trip.client,
+          trip.address,
+          trip.startKm,
+          trip.endKm,
+          trip.distanceKm,
+          trip.startPhotoUrl,
+          trip.endPhotoUrl,
+          trip.notes || '',
+        ]],
+      }),
+    }
+  );
+}
+
+export async function deleteTripRow(
+  accessToken: string,
+  spreadsheetId: string,
+  trajetsSheetId: number,
+  trip: Pick<TripRecord, 'id' | 'rowNumber'>
+): Promise<void> {
+  const resolvedRowNumber = await resolveTripRowNumber(accessToken, spreadsheetId, trip);
+  await googleFetch(`${SHEETS_API}/${spreadsheetId}:batchUpdate`, accessToken, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      requests: [{
+        deleteDimension: {
+          range: {
+            sheetId: trajetsSheetId,
+            dimension: 'ROWS',
+            startIndex: resolvedRowNumber - 1,
+            endIndex: resolvedRowNumber,
+          },
+        },
+      }],
+    }),
+  });
 }

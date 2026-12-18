@@ -7,10 +7,12 @@ import {
   FileSpreadsheet,
   FolderOpen,
   HelpCircle,
+  Pencil,
   RefreshCw,
   RotateCw,
   Search,
   SlidersHorizontal,
+  Trash2,
   X,
 } from 'lucide-react';
 import {
@@ -34,6 +36,8 @@ interface HistoryViewProps {
   lastSyncedAt?: string | null;
   onRefresh: () => void;
   onRepeatTrip?: (trip: TripRecord) => void;
+  onEditTrip?: (trip: TripRecord) => void;
+  onDeleteTrip?: (trip: TripRecord) => void;
   onSwitchSpreadsheet?: (spreadsheetIdOrUrl: string) => void;
 }
 
@@ -80,6 +84,8 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   lastSyncedAt,
   onRefresh,
   onRepeatTrip,
+  onEditTrip,
+  onDeleteTrip,
   onSwitchSpreadsheet,
 }) => {
   const [selectedMonth, setSelectedMonth] = useState<string>('all');
@@ -381,6 +387,28 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                       >
                         <RotateCw className="w-3.5 h-3.5" />
                         <span>Refaire</span>
+                      </button>
+                    )}
+                    {onEditTrip && (
+                      <button
+                        type="button"
+                        onClick={() => onEditTrip(trip)}
+                        title="Modifier ce trajet"
+                        className="min-h-[40px] px-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1 transition-colors whitespace-nowrap"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                        <span>Modifier</span>
+                      </button>
+                    )}
+                    {onDeleteTrip && (
+                      <button
+                        type="button"
+                        onClick={() => onDeleteTrip(trip)}
+                        title="Supprimer ce trajet"
+                        className="min-h-[40px] px-2.5 rounded-xl border border-red-100 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-semibold inline-flex items-center gap-1 transition-colors whitespace-nowrap"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Supprimer</span>
                       </button>
                     )}
                   </div>

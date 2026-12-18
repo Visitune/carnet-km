@@ -17,6 +17,9 @@ Photographiez votre compteur au départ et à l'arrivée : les kilomètres sont 
 - ✅ **Zéro clé API, zéro secret** — la connexion Google fournit tous les jetons (Drive + Sheets + Gemini)
 - 🔁 **Aller-retour** — distance doublée en un clic
 - 📈 **Statistiques** — km par mission, dernier kilométrage connu
+- ✏️ **Historique pratique** — recherche par mission, client, date ou commentaire
+- 🛠️ **Modification et suppression** — corrigez un trajet existant ou supprimez-le depuis le téléphone, avec confirmation
+- 💬 **Commentaires** — ajoutez ou modifiez une note pour chaque trajet
 - 📲 **PWA installable** — s'ajoute à l'écran d'accueil Android/iOS, fonctionne comme une vraie app, mode hors-ligne de base (l'app se recharge même sans réseau)
 
 ## 🔐 Confidentialité

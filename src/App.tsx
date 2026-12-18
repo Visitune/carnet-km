@@ -15,6 +15,7 @@ import { HistoryView } from './components/HistoryView';
 import { MissionSheetModal, type MissionDraftInput } from './components/MissionSheetModal';
 import { MissionsView } from './components/MissionsView';
 import { SignedOutLanding } from './components/SignedOutLanding';
+import { TripEditModal } from './components/TripEditModal';
 import { TripFlowView, type CompletedTripOptions } from './components/TripFlowView';
 import {
   clearAccessToken,
@@ -27,10 +28,12 @@ import {
   appendMission,
   appendTripRow,
   deleteMissionRow,
+  deleteTripRow,
   fetchMissions,
   fetchTrips,
   initializeWorkspace,
   updateMissionRow,
+  updateTripRow,
   uploadPhotoToDrive,
   WorkspaceAuthError,
 } from './lib/googleWorkspace';
@@ -134,6 +137,14 @@ type PendingMutation =
     }
   | {
       kind: 'cancel-active-trip';
+    }
+  | {
+      kind: 'update-trip';
+      trip: TripRecord;
+    }
+  | {
+      kind: 'delete-trip';
+      trip: TripRecord;
     };
 
 export default function App() {
@@ -160,6 +171,8 @@ export default function App() {
 
   const [missionModalOpen, setMissionModalOpen] = useState(false);
   const [editingMission, setEditingMission] = useState<Mission | null>(null);
+  const [tripModalOpen, setTripModalOpen] = useState(false);
+  const [editingTrip, setEditingTrip] = useState<TripRecord | null>(null);
 
   const [pendingMutation, setPendingMutation] = useState<PendingMutation | null>(null);
   const [isMutating, setIsMutating] = useState(false);
@@ -508,6 +521,7 @@ export default function App() {
         saveActiveTripDraft(null);
         const updatedTrips = await fetchTrips(activeToken, workspace.spreadsheetId);
         setTrips(updatedTrips);
+        markSyncedNow();
         setPendingMutation(null);
         setToast({
           type: 'success',
@@ -577,6 +591,33 @@ export default function App() {
         setToast({
           type: 'success',
           message: `Mission « ${mission.name} » supprimée de la Google Sheet.`,
+        });
+      } else if (pendingMutation.kind === 'update-trip') {
+        await updateTripRow(activeToken, workspace.spreadsheetId, pendingMutation.trip);
+        const updatedTrips = await fetchTrips(activeToken, workspace.spreadsheetId);
+        setTrips(updatedTrips);
+        markSyncedNow();
+        setPendingMutation(null);
+        setEditingTrip(null);
+        setToast({
+          type: 'success',
+          message: 'Trajet mis à jour dans votre Google Sheet.',
+        });
+      } else if (pendingMutation.kind === 'delete-trip') {
+        const { trip } = pendingMutation;
+        await deleteTripRow(
+          activeToken,
+          workspace.spreadsheetId,
+          workspace.trajetsSheetId,
+          trip
+        );
+        const updatedTrips = await fetchTrips(activeToken, workspace.spreadsheetId);
+        setTrips(updatedTrips);
+        markSyncedNow();
+        setPendingMutation(null);
+        setToast({
+          type: 'success',
+          message: 'Trajet supprimé de votre Google Sheet. Les photos Drive sont conservées.',
         });
       }
     } catch (err: unknown) {
@@ -691,6 +732,36 @@ export default function App() {
           { label: 'Client', value: pendingMutation.mission.client },
         ],
         confirmLabel: 'Supprimer',
+        destructive: true,
+      };
+    }
+    if (pendingMutation.kind === 'update-trip') {
+      return {
+        title: 'Enregistrer les modifications ?',
+        description:
+          'Les informations et le commentaire de ce trajet seront mis à jour dans votre Google Sheet. Les photos existantes sont conservées.',
+        details: [
+          { label: 'Mission', value: pendingMutation.trip.missionName },
+          { label: 'Distance', value: `${pendingMutation.trip.distanceKm.toLocaleString('fr-FR')} km` },
+          ...(pendingMutation.trip.notes
+            ? [{ label: 'Commentaire', value: pendingMutation.trip.notes }]
+            : []),
+        ],
+        confirmLabel: 'Enregistrer',
+        destructive: false,
+      };
+    }
+    if (pendingMutation.kind === 'delete-trip') {
+      return {
+        title: 'Supprimer ce trajet ?',
+        description:
+          'La ligne du trajet sera supprimée de Google Sheets. Les photos déjà archivées dans Google Drive seront conservées.',
+        details: [
+          { label: 'Mission', value: pendingMutation.trip.missionName },
+          { label: 'Date', value: pendingMutation.trip.date },
+          { label: 'Distance', value: `${pendingMutation.trip.distanceKm.toLocaleString('fr-FR')} km` },
+        ],
+        confirmLabel: 'Supprimer le trajet',
         destructive: true,
       };
     }
@@ -891,6 +962,11 @@ export default function App() {
                   userEmail={user?.email}
                   lastSyncedAt={lastSyncedAt}
                   onRefresh={() => void refreshAllData()}
+                  onEditTrip={(trip) => {
+                    setEditingTrip(trip);
+                    setTripModalOpen(true);
+                  }}
+                  onDeleteTrip={(trip) => setPendingMutation({ kind: 'delete-trip', trip })}
                   onSwitchSpreadsheet={(sheetIdOrUrl) =>
                     void handleSwitchSpreadsheet(sheetIdOrUrl)
                   }
@@ -974,6 +1050,22 @@ export default function App() {
               kind: draft.id ? 'update-mission' : 'create-mission',
               draft,
             });
+          }}
+        />
+
+        <TripEditModal
+          open={tripModalOpen}
+          trip={editingTrip}
+          missions={missions}
+          onClose={() => {
+            if (!isMutating) {
+              setTripModalOpen(false);
+              setEditingTrip(null);
+            }
+          }}
+          onSubmit={(trip) => {
+            setTripModalOpen(false);
+            setPendingMutation({ kind: 'update-trip', trip });
           }}
         />
 

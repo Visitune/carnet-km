@@ -259,13 +259,13 @@ export const TripFlowView: React.FC<TripFlowViewProps> = ({
                   >
                     Notes du trajet (optionnel)
                   </label>
-                  <input
+                  <textarea
                     id="trip-notes"
-                    type="text"
+                    rows={2}
                     value={tripNotes}
                     onChange={(e) => setTripNotes(e.target.value)}
                     placeholder="Ex : Péage 12 €, Parking, Livraison urgente..."
-                    className="w-full min-h-[44px] px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
+                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 placeholder:text-slate-400 resize-y focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
                   />
                 </div>
               </div>
@@ -336,7 +336,7 @@ export const TripFlowView: React.FC<TripFlowViewProps> = ({
           </button>
         </div>
 
-        {missions.length > 3 && (
+        {missions.length > 1 && (
           <div className="relative">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input

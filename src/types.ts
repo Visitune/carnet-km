@@ -20,6 +20,7 @@ export interface TripRecord {
   startPhotoUrl: string;
   endPhotoUrl: string;
   notes?: string;
+  rowNumber?: number;
 }
 
 export interface CapturedOdometerPhoto {
