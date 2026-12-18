@@ -2,6 +2,7 @@ import {
   parseFrenchTripDate,
   groupTripsByMonth,
   groupTripsByYear,
+  groupTripsByMission,
   buildDateSearchText,
   normalizeText,
   sortTripsByDateDesc,
@@ -79,6 +80,20 @@ check('ordre des trajets du 05/01 (heure décroissante)', days[0].trips.map((t) 
 check('libellé jour', days[0].dayLabel.includes('5') && days[0].dayLabel.toLowerCase().includes('janvier'), true);
 
 check('tri global desc', sortTripsByDateDesc(trips).map((t) => t.id), ['c', 'b', 'a', 'd', 'e']);
+
+// Regroupement par mission : chaque section porte SON total
+const missionTrips: TripRecord[] = [
+  { id: 'm1', date: '01/06/2026 09:00', missionName: 'Visite A', client: 'Client A', address: 'Rue A', startKm: 0, endKm: 50, distanceKm: 50, startPhotoUrl: '', endPhotoUrl: '' },
+  { id: 'm2', date: '02/06/2026 09:00', missionName: 'Visite B', client: 'Client B', address: 'Rue B', startKm: 50, endKm: 60, distanceKm: 10, startPhotoUrl: '', endPhotoUrl: '' },
+  { id: 'm3', date: '03/06/2026 09:00', missionName: 'Visite A', client: 'Client A', address: 'Rue A', startKm: 60, endKm: 100, distanceKm: 40, startPhotoUrl: '', endPhotoUrl: '' },
+];
+const sections = groupTripsByMission(missionTrips);
+check('2 sections distinctes', sections.map((s) => s.missionName), ['Visite A', 'Visite B']);
+check('total de la mission A uniquement', sections[0].totalKm, 90);
+check('total de la mission B uniquement', sections[1].totalKm, 10);
+check('client de chaque section', sections.map((s) => s.client), ['Client A', 'Client B']);
+check('mois dans la section A', sections[0].months.length, 1);
+check('total du mois de la section A', sections[0].months[0].totalKm, 90);
 
 if (failures > 0) {
   console.log(`\n${failures} test(s) en échec`);

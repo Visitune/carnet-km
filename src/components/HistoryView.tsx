@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   Camera,
   ChevronDown,
-  ChevronRight,
   Download,
   ExternalLink,
   FileSpreadsheet,
@@ -16,12 +15,13 @@ import {
 } from 'lucide-react';
 import {
   buildDateSearchText,
+  groupTripsByMission,
   groupTripsByMonth,
   groupTripsByYear,
   normalizeText,
   tripYearKey,
 } from '../lib/tripStats';
-import type { MonthlyTripGroup } from '../lib/tripStats';
+import type { MissionTripSection, MonthlyTripGroup } from '../lib/tripStats';
 import type { TripRecord, WorkspaceHandles } from '../types';
 
 const KM_RATE_STORAGE_KEY = 'carnet_km_rate_eur_v1';
@@ -45,6 +45,33 @@ function escapeCsvCell(value: string | number): string {
   return str;
 }
 
+/** Découpe une liste de mois en groupes par année (en-têtes « 2026 », « 2025 »...). */
+function groupMonthsByYear(months: MonthlyTripGroup[]) {
+  const map = new Map<string, MonthlyTripGroup[]>();
+  for (const g of months) {
+    const yearKey = g.monthKey === 'inconnu' ? 'inconnu' : g.monthKey.slice(0, 4);
+    const list = map.get(yearKey);
+    if (list) {
+      list.push(g);
+    } else {
+      map.set(yearKey, [g]);
+    }
+  }
+  return Array.from(map.entries())
+    .sort(([a], [b]) => {
+      if (a === 'inconnu') return 1;
+      if (b === 'inconnu') return -1;
+      return b.localeCompare(a);
+    })
+    .map(([yearKey, yearMonths]) => ({
+      yearKey,
+      label: yearKey === 'inconnu' ? 'Année inconnue' : yearKey,
+      totalKm: yearMonths.reduce((acc, m) => acc + m.totalKm, 0),
+      tripCount: yearMonths.reduce((acc, m) => acc + m.tripCount, 0),
+      months: yearMonths,
+    }));
+}
+
 export const HistoryView: React.FC<HistoryViewProps> = ({
   trips,
   isLoading,
@@ -59,7 +86,6 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   const [selectedMissionFilter, setSelectedMissionFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedYear, setSelectedYear] = useState<string>('all');
-  const [viewMode, setViewMode] = useState<'trips' | 'by-mission'>('trips');
 
   const [showRateSettings, setShowRateSettings] = useState(false);
   const [showAccountGuide, setShowAccountGuide] = useState(false);
@@ -128,12 +154,10 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   }, [yearFilteredTrips]);
 
   // Recherche insensible aux accents, y compris sur la date (12/05, mai, 2026...)
+  // Le filtre mission est appliqué sur les sections, pas sur les trajets ici.
   const filteredTrips = useMemo(() => {
     const q = normalizeText(searchQuery.trim());
     return trips.filter((t) => {
-      if (selectedMissionFilter !== 'all' && t.missionName.trim() !== selectedMissionFilter) {
-        return false;
-      }
       if (q) {
         const matches =
           normalizeText(t.missionName).includes(q) ||
@@ -145,57 +169,37 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
       }
       return true;
     });
-  }, [trips, selectedMissionFilter, searchQuery]);
+  }, [trips, searchQuery]);
 
-  const groupedMonths = useMemo(() => {
+  // Trajets visibles : recherche + année + mois, puis regroupés PAR MISSION.
+  // Chaque section porte son propre total (km, trajets, €) — jamais le total global.
+  const missionSections = useMemo(() => {
     const base =
       selectedYear === 'all'
         ? filteredTrips
         : filteredTrips.filter((t) => tripYearKey(t) === selectedYear);
     const groups = groupTripsByMonth(base);
-    if (selectedMonth === 'all') return groups;
-    return groups.filter((g) => g.monthKey === selectedMonth);
-  }, [filteredTrips, selectedYear, selectedMonth]);
-
-  // Regroupement des mois affichés par année (en-têtes « 2026 », « 2025 »...)
-  const yearSections = useMemo(() => {
-    const map = new Map<string, MonthlyTripGroup[]>();
-    for (const g of groupedMonths) {
-      const yearKey = g.monthKey === 'inconnu' ? 'inconnu' : g.monthKey.slice(0, 4);
-      const list = map.get(yearKey);
-      if (list) {
-        list.push(g);
-      } else {
-        map.set(yearKey, [g]);
-      }
-    }
-    return Array.from(map.entries())
-      .sort(([a], [b]) => {
-        if (a === 'inconnu') return 1;
-        if (b === 'inconnu') return -1;
-        return b.localeCompare(a);
-      })
-      .map(([yearKey, months]) => ({
-        yearKey,
-        label: yearKey === 'inconnu' ? 'Année inconnue' : yearKey,
-        totalKm: months.reduce((acc, m) => acc + m.totalKm, 0),
-        tripCount: months.reduce((acc, m) => acc + m.tripCount, 0),
-        months,
-      }));
-  }, [groupedMonths]);
+    const monthKept =
+      selectedMonth === 'all'
+        ? groups
+        : groups.filter((g) => g.monthKey === selectedMonth);
+    const sections = groupTripsByMission(monthKept.flatMap((g) => g.trips));
+    if (selectedMissionFilter === 'all') return sections;
+    return sections.filter((s) => s.missionName.trim() === selectedMissionFilter);
+  }, [filteredTrips, selectedYear, selectedMonth, selectedMissionFilter]);
 
   const visibleTripsFlat = useMemo(
-    () => groupedMonths.flatMap((g) => g.trips),
-    [groupedMonths]
+    () => missionSections.flatMap((s) => s.months.flatMap((g) => g.trips)),
+    [missionSections]
   );
 
   const totalKmFiltered = useMemo(
-    () => groupedMonths.reduce((acc, g) => acc + g.totalKm, 0),
-    [groupedMonths]
+    () => missionSections.reduce((acc, s) => acc + s.totalKm, 0),
+    [missionSections]
   );
   const totalTripsFiltered = useMemo(
-    () => groupedMonths.reduce((acc, g) => acc + g.tripCount, 0),
-    [groupedMonths]
+    () => missionSections.reduce((acc, s) => acc + s.tripCount, 0),
+    [missionSections]
   );
 
   const hasActiveFilters =
@@ -263,13 +267,204 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
       maximumFractionDigits: 2,
     });
 
+  // Un bloc « mois » : en-tête du mois (total du mois) + cartes par jour
+  const renderMonthBlock = (group: MonthlyTripGroup) => (
+    <div key={group.monthKey} className="space-y-2.5">
+      <div className="flex items-baseline justify-between px-1 gap-2">
+        <h3 className="text-sm font-bold text-slate-900">{group.monthLabel}</h3>
+        <p className="text-xs text-slate-600 font-mono tabular-nums text-right">
+          {group.tripCount} {group.tripCount > 1 ? 'trajets' : 'trajet'}
+          <span aria-hidden="true"> · </span>
+          <span className="font-bold text-blue-700">
+            {group.totalKm.toLocaleString('fr-FR')} km
+          </span>
+          {kmRateEur > 0 && (
+            <>
+              <span aria-hidden="true"> · </span>
+              <span className="font-semibold text-emerald-700">
+                {formatEur(group.totalKm)}
+              </span>
+            </>
+          )}
+        </p>
+      </div>
+
+      <div className="bg-white border border-slate-200 rounded-2xl divide-y divide-slate-100">
+        {group.byDay.map((dayGroup) => (
+          <React.Fragment key={dayGroup.dayKey}>
+            <div className="px-4 sm:px-5 py-2 bg-slate-50 flex items-baseline justify-between gap-3 border-b border-slate-100">
+              <p className="text-xs font-semibold text-slate-700">{dayGroup.dayLabel}</p>
+              <p className="text-[11px] font-mono tabular-nums text-slate-500 whitespace-nowrap">
+                {dayGroup.tripCount} {dayGroup.tripCount > 1 ? 'trajets' : 'trajet'}
+                <span aria-hidden="true"> · </span>
+                <span className="font-semibold text-blue-700">
+                  {dayGroup.totalKm.toLocaleString('fr-FR')} km
+                </span>
+              </p>
+            </div>
+            {dayGroup.trips.map((trip) => (
+              <div
+                key={trip.id}
+                className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              >
+                <div className="min-w-0 space-y-1">
+                  <div className="flex items-baseline justify-between sm:justify-start gap-3">
+                    <h4 className="text-sm font-bold text-slate-900 truncate">
+                      {trip.missionName}
+                    </h4>
+                    <span className="font-mono tabular-nums text-sm font-bold text-blue-700 shrink-0 sm:hidden">
+                      +{trip.distanceKm.toLocaleString('fr-FR')} km
+                    </span>
+                  </div>
+
+                  <p className="text-xs text-slate-600 truncate">
+                    {trip.date}
+                    <span aria-hidden="true"> · </span>
+                    {trip.client}
+                    <span aria-hidden="true"> · </span>
+                    {trip.address}
+                  </p>
+
+                  <p className="font-mono tabular-nums text-xs text-slate-500">
+                    Départ {trip.startKm.toLocaleString('fr-FR')} km
+                    <span aria-hidden="true"> / </span>
+                    Arrivée {trip.endKm.toLocaleString('fr-FR')} km
+                    {kmRateEur > 0 && (
+                      <>
+                        <span aria-hidden="true"> · </span>
+                        <span className="text-emerald-700 font-semibold">
+                          {formatEur(trip.distanceKm)}
+                        </span>
+                      </>
+                    )}
+                  </p>
+
+                  {trip.notes && (
+                    <p className="text-xs text-slate-500 italic">Note : {trip.notes}</p>
+                  )}
+                </div>
+
+                <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
+                  <span className="hidden sm:inline font-mono tabular-nums text-base font-bold text-blue-700 mr-1">
+                    +{trip.distanceKm.toLocaleString('fr-FR')} km
+                  </span>
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {trip.startPhotoUrl && (
+                      <a
+                        href={trip.startPhotoUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="min-h-[40px] px-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-medium text-slate-700 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                      >
+                        <Camera className="w-3.5 h-3.5 text-slate-500" />
+                        <span>Départ</span>
+                      </a>
+                    )}
+                    {trip.endPhotoUrl && (
+                      <a
+                        href={trip.endPhotoUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="min-h-[40px] px-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-medium text-slate-700 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                      >
+                        <Camera className="w-3.5 h-3.5 text-slate-500" />
+                        <span>Arrivée</span>
+                      </a>
+                    )}
+                    {onRepeatTrip && (
+                      <button
+                        type="button"
+                        onClick={() => onRepeatTrip(trip)}
+                        title="Relancer cette mission"
+                        className="min-h-[40px] px-2.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold inline-flex items-center gap-1 transition-colors whitespace-nowrap"
+                      >
+                        <RotateCw className="w-3.5 h-3.5" />
+                        <span>Refaire</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </React.Fragment>
+        ))}
+      </div>
+    </div>
+  );
+
+  // Une section « mission » : SON total (mission + client), puis ses mois/jours
+  const renderMissionSection = (section: MissionTripSection) => {
+    const yearGroups = groupMonthsByYear(section.months);
+    return (
+      <section key={section.missionKey} className="space-y-2.5">
+        <div className="flex items-baseline justify-between px-1 gap-2">
+          <div className="min-w-0">
+            <h2 className="text-base font-bold text-slate-900 truncate">
+              {section.missionName}
+            </h2>
+            <p className="text-xs text-slate-600 truncate">
+              {section.client}
+              {section.address ? ` · ${section.address}` : ''}
+            </p>
+          </div>
+          <p className="text-xs text-slate-600 font-mono tabular-nums text-right whitespace-nowrap">
+            {section.tripCount} {section.tripCount > 1 ? 'trajets' : 'trajet'}
+            <span aria-hidden="true"> · </span>
+            <span className="font-bold text-blue-700">
+              {section.totalKm.toLocaleString('fr-FR')} km
+            </span>
+            {kmRateEur > 0 && (
+              <>
+                <span aria-hidden="true"> · </span>
+                <span className="font-semibold text-emerald-700">
+                  {formatEur(section.totalKm)}
+                </span>
+              </>
+            )}
+          </p>
+        </div>
+
+        {yearGroups.length > 1 && (
+          <div className="space-y-3">
+            {yearGroups.map((ys) => (
+              <div key={ys.yearKey} className="space-y-2.5">
+                <div className="flex items-baseline justify-between px-1 gap-2 border-b border-slate-200 pb-1.5">
+                  <h3 className="text-sm font-bold text-slate-700">{ys.label}</h3>
+                  <p className="text-xs text-slate-600 font-mono tabular-nums text-right">
+                    {ys.tripCount} {ys.tripCount > 1 ? 'trajets' : 'trajet'}
+                    <span aria-hidden="true"> · </span>
+                    <span className="font-bold text-blue-700">
+                      {ys.totalKm.toLocaleString('fr-FR')} km
+                    </span>
+                    {kmRateEur > 0 && (
+                      <>
+                        <span aria-hidden="true"> · </span>
+                        <span className="font-semibold text-emerald-700">
+                          {formatEur(ys.totalKm)}
+                        </span>
+                      </>
+                    )}
+                  </p>
+                </div>
+                {ys.months.map((group) => renderMonthBlock(group))}
+              </div>
+            ))}
+          </div>
+        )}
+        {yearGroups.length <= 1 &&
+          section.months.map((group) => renderMonthBlock(group))}
+      </section>
+    );
+  };
+
   return (
     <div className="space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-bold text-slate-900">Historique</h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Regroupement par année, mois et jour, recherche par date, export CSV et bilan par mission.
+            Regroupement par mission, puis par année, mois et jour. Recherche par date, export CSV.
           </p>
         </div>
 
@@ -585,31 +780,6 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
               </option>
             ))}
           </select>
-
-          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-xl shrink-0">
-            <button
-              type="button"
-              onClick={() => setViewMode('trips')}
-              className={`flex-1 sm:flex-initial min-h-[36px] px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
-                viewMode === 'trips'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Trajets
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode('by-mission')}
-              className={`flex-1 sm:flex-initial min-h-[36px] px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
-                viewMode === 'by-mission'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Par mission
-            </button>
-          </div>
         </div>
 
         {allYearTabs.length > 1 && (
@@ -679,7 +849,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
           <div className="h-16 rounded-xl bg-slate-100 animate-pulse" />
           <div className="h-16 rounded-xl bg-slate-100 animate-pulse" />
         </div>
-      ) : groupedMonths.length === 0 ? (
+      ) : missionSections.length === 0 ? (
         <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center space-y-2">
           <p className="text-sm font-semibold text-slate-700">
             {trips.length === 0
@@ -701,199 +871,13 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
             </button>
           ) : (
             <p className="text-xs text-slate-500">
-              Vos trajets validés apparaîtront ici regroupés par mois avec leurs liens photos Google Drive.
+              Vos trajets validés apparaîtront ici regroupés par mission, puis par mois et par jour.
             </p>
           )}
         </div>
       ) : (
-        <div className="space-y-5">
-          {yearSections.map((ys) => (
-            <section key={ys.yearKey} className="space-y-2.5">
-              {yearSections.length > 1 && (
-                <div className="flex items-baseline justify-between px-1 gap-2 border-b border-slate-200 pb-1.5">
-                  <h2 className="text-base font-bold text-slate-900">{ys.label}</h2>
-                  <p className="text-xs text-slate-600 font-mono tabular-nums text-right">
-                    {ys.tripCount} {ys.tripCount > 1 ? 'trajets' : 'trajet'}
-                    <span aria-hidden="true"> · </span>
-                    <span className="font-bold text-blue-700">
-                      {ys.totalKm.toLocaleString('fr-FR')} km
-                    </span>
-                    {kmRateEur > 0 && (
-                      <>
-                        <span aria-hidden="true"> · </span>
-                        <span className="font-semibold text-emerald-700">
-                          {formatEur(ys.totalKm)}
-                        </span>
-                      </>
-                    )}
-                  </p>
-                </div>
-              )}
-              {ys.months.map((group) => (
-                <div key={group.monthKey} className="space-y-2.5">
-              <div className="flex items-baseline justify-between px-1 gap-2">
-                <h3 className="text-sm font-bold text-slate-900">{group.monthLabel}</h3>
-                <p className="text-xs text-slate-600 font-mono tabular-nums text-right">
-                  {group.tripCount} {group.tripCount > 1 ? 'trajets' : 'trajet'}
-                  <span aria-hidden="true"> · </span>
-                  <span className="font-bold text-blue-700">
-                    {group.totalKm.toLocaleString('fr-FR')} km
-                  </span>
-                  {kmRateEur > 0 && (
-                    <>
-                      <span aria-hidden="true"> · </span>
-                      <span className="font-semibold text-emerald-700">
-                        {formatEur(group.totalKm)}
-                      </span>
-                    </>
-                  )}
-                </p>
-              </div>
-
-              <div className="bg-white border border-slate-200 rounded-2xl divide-y divide-slate-100">
-                {viewMode === 'by-mission'
-                  ? group.byMission.map((summary) => (
-                      <button
-                        key={`${group.monthKey}-${summary.missionName}-${summary.client}`}
-                        type="button"
-                        onClick={() => {
-                          setSelectedMonth(group.monthKey);
-                          setSelectedMissionFilter(summary.missionName);
-                          setViewMode('trips');
-                        }}
-                        className="w-full p-4 sm:p-5 text-left flex items-center justify-between gap-3 hover:bg-slate-50 transition-colors first:rounded-t-2xl last:rounded-b-2xl"
-                      >
-                        <div className="min-w-0">
-                          <p className="text-sm font-bold text-slate-900 truncate">
-                            {summary.missionName}
-                          </p>
-                          <p className="text-xs text-slate-600 truncate mt-0.5">
-                            {summary.client}
-                            <span aria-hidden="true"> · </span>
-                            {summary.tripCount}{' '}
-                            {summary.tripCount > 1 ? 'trajets' : 'trajet'}
-                            {summary.address ? ` · ${summary.address}` : ''}
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-2 shrink-0">
-                          <div className="text-right font-mono tabular-nums">
-                            <p className="text-sm sm:text-base font-bold text-blue-700">
-                              {summary.totalKm.toLocaleString('fr-FR')} km
-                            </p>
-                            {kmRateEur > 0 && (
-                              <p className="text-xs font-semibold text-emerald-700">
-                                {formatEur(summary.totalKm)}
-                              </p>
-                            )}
-                          </div>
-                          <ChevronRight className="w-4 h-4 text-slate-400" />
-                        </div>
-                      </button>
-                    ))
-                  : group.byDay.map((dayGroup) => (
-                      <React.Fragment key={dayGroup.dayKey}>
-                        <div className="px-4 sm:px-5 py-2 bg-slate-50 flex items-baseline justify-between gap-3 border-b border-slate-100">
-                          <p className="text-xs font-semibold text-slate-700">{dayGroup.dayLabel}</p>
-                          <p className="text-[11px] font-mono tabular-nums text-slate-500 whitespace-nowrap">
-                            {dayGroup.tripCount} {dayGroup.tripCount > 1 ? 'trajets' : 'trajet'}
-                            <span aria-hidden="true"> · </span>
-                            <span className="font-semibold text-blue-700">
-                              {dayGroup.totalKm.toLocaleString('fr-FR')} km
-                            </span>
-                          </p>
-                        </div>
-                        {dayGroup.trips.map((trip) => (
-                      <div
-                        key={trip.id}
-                        className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                      >
-                        <div className="min-w-0 space-y-1">
-                          <div className="flex items-baseline justify-between sm:justify-start gap-3">
-                            <h4 className="text-sm font-bold text-slate-900 truncate">
-                              {trip.missionName}
-                            </h4>
-                            <span className="font-mono tabular-nums text-sm font-bold text-blue-700 shrink-0 sm:hidden">
-                              +{trip.distanceKm.toLocaleString('fr-FR')} km
-                            </span>
-                          </div>
-
-                          <p className="text-xs text-slate-600 truncate">
-                            {trip.date}
-                            <span aria-hidden="true"> · </span>
-                            {trip.client}
-                            <span aria-hidden="true"> · </span>
-                            {trip.address}
-                          </p>
-
-                          <p className="font-mono tabular-nums text-xs text-slate-500">
-                            Départ {trip.startKm.toLocaleString('fr-FR')} km
-                            <span aria-hidden="true"> / </span>
-                            Arrivée {trip.endKm.toLocaleString('fr-FR')} km
-                            {kmRateEur > 0 && (
-                              <>
-                                <span aria-hidden="true"> · </span>
-                                <span className="text-emerald-700 font-semibold">
-                                  {formatEur(trip.distanceKm)}
-                                </span>
-                              </>
-                            )}
-                          </p>
-
-                          {trip.notes && (
-                            <p className="text-xs text-slate-500 italic">Note : {trip.notes}</p>
-                          )}
-                        </div>
-
-                        <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
-                          <span className="hidden sm:inline font-mono tabular-nums text-base font-bold text-blue-700 mr-1">
-                            +{trip.distanceKm.toLocaleString('fr-FR')} km
-                          </span>
-
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            {trip.startPhotoUrl && (
-                              <a
-                                href={trip.startPhotoUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="min-h-[40px] px-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-medium text-slate-700 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
-                              >
-                                <Camera className="w-3.5 h-3.5 text-slate-500" />
-                                <span>Départ</span>
-                              </a>
-                            )}
-                            {trip.endPhotoUrl && (
-                              <a
-                                href={trip.endPhotoUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="min-h-[40px] px-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-medium text-slate-700 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
-                              >
-                                <Camera className="w-3.5 h-3.5 text-slate-500" />
-                                <span>Arrivée</span>
-                              </a>
-                            )}
-                            {onRepeatTrip && (
-                              <button
-                                type="button"
-                                onClick={() => onRepeatTrip(trip)}
-                                title="Relancer cette mission"
-                                className="min-h-[40px] px-2.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold inline-flex items-center gap-1 transition-colors whitespace-nowrap"
-                              >
-                                <RotateCw className="w-3.5 h-3.5" />
-                                <span>Refaire</span>
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                        </React.Fragment>
-                      ))}
-              </div>
-                </div>
-              ))}
-            </section>
-          ))}
+        <div className="space-y-6">
+          {missionSections.map((section) => renderMissionSection(section))}
         </div>
       )}
     </div>

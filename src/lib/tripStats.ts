@@ -353,6 +353,54 @@ export function groupTripsByMonth(trips: TripRecord[]): MonthlyTripGroup[] {
   });
 }
 
+export interface MissionTripSection {
+  missionKey: string;
+  missionName: string;
+  client: string;
+  address: string;
+  totalKm: number;
+  tripCount: number;
+  lastTripTimestamp: number;
+  months: MonthlyTripGroup[];
+}
+
+/**
+ * Regroupe les trajets par mission (nom + client). Chaque section porte SON
+ * propre total, triée par activité la plus récente. À l'intérieur : mois, jours.
+ */
+export function groupTripsByMission(trips: TripRecord[]): MissionTripSection[] {
+  const buckets: Record<string, TripRecord[]> = {};
+
+  for (const trip of trips) {
+    const key = `${trip.missionName.trim().toLowerCase()}::${trip.client.trim().toLowerCase()}`;
+    if (!buckets[key]) {
+      buckets[key] = [];
+    }
+    buckets[key].push(trip);
+  }
+
+  return Object.values(buckets)
+    .map((missionTrips) => {
+      const sorted = sortTripsByDateDesc(missionTrips);
+      const mostRecent = sorted[0];
+      return {
+        missionKey: `${mostRecent.missionName.trim().toLowerCase()}::${mostRecent.client.trim().toLowerCase()}`,
+        missionName: mostRecent.missionName,
+        client: mostRecent.client,
+        address: mostRecent.address,
+        totalKm: missionTrips.reduce((sum, t) => sum + (t.distanceKm || 0), 0),
+        tripCount: missionTrips.length,
+        lastTripTimestamp: parseFrenchTripDate(mostRecent.date)?.getTime() ?? 0,
+        months: groupTripsByMonth(missionTrips),
+      };
+    })
+    .sort(
+      (a, b) =>
+        b.lastTripTimestamp - a.lastTripTimestamp ||
+        a.missionName.localeCompare(b.missionName, 'fr')
+    );
+}
+
 export function groupTripsByYear(trips: TripRecord[]): YearlyTripGroup[] {
   const buckets: Record<string, TripRecord[]> = {};
 
