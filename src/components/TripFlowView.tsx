@@ -1,15 +1,13 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   CheckCircle2,
-  ChevronRight,
   ExternalLink,
   MapPin,
-  Plus,
   Repeat,
-  Search,
   Trash2,
 } from 'lucide-react';
+import { MissionPicker } from './MissionPicker';
 import { OdometerCaptureStep } from './OdometerCaptureStep';
 import type { MissionUsageStats } from '../lib/tripStats';
 import type { ActiveTripDraft, CapturedOdometerPhoto, Mission } from '../types';
@@ -61,35 +59,23 @@ export const TripFlowView: React.FC<TripFlowViewProps> = ({
   onOpenNewMission,
   isLoadingMissions,
 }) => {
-  const [missionSearch, setMissionSearch] = useState('');
   const [arrivalCaptured, setArrivalCaptured] = useState<CapturedOdometerPhoto | null>(null);
   const [isRoundTrip, setIsRoundTrip] = useState(false);
   const [tripNotes, setTripNotes] = useState('');
+  const capturePanelRef = useRef<HTMLDivElement>(null);
 
   const selectedMission = useMemo(
     () => missions.find((m) => m.id === selectedMissionId) || null,
     [missions, selectedMissionId]
   );
 
-  const sortedAndFilteredMissions = useMemo(() => {
-    const q = missionSearch.trim().toLowerCase();
-    const list = q
-      ? missions.filter(
-          (m) =>
-            m.name.toLowerCase().includes(q) ||
-            m.client.toLowerCase().includes(q) ||
-            m.address.toLowerCase().includes(q)
-        )
-      : [...missions];
-
-    return list.sort((a, b) => {
-      const sa = missionStats[a.id];
-      const sb = missionStats[b.id];
-      const tsDiff = (sb?.lastTripTimestamp || 0) - (sa?.lastTripTimestamp || 0);
-      if (tsDiff !== 0) return tsDiff;
-      return a.name.localeCompare(b.name, 'fr');
+  useEffect(() => {
+    if (!selectedMissionId || activeTrip || typeof window === 'undefined') return;
+    if (!window.matchMedia('(max-width: 1023px)').matches) return;
+    requestAnimationFrame(() => {
+      capturePanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
-  }, [missions, missionStats, missionSearch]);
+  }, [activeTrip, selectedMissionId]);
 
   // Active trip in progress -> Arrival flow
   if (activeTrip) {
@@ -319,105 +305,18 @@ export const TripFlowView: React.FC<TripFlowViewProps> = ({
   // No active trip -> Choose mission + start odometer photo
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start min-w-0">
-      <div className="lg:col-span-6 min-w-0 bg-white border border-slate-200 rounded-2xl p-5 space-y-4">
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <h2 className="text-lg font-bold text-slate-900">1. Choisir une mission</h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Vos missions récentes s&apos;affichent en premier.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onOpenNewMission}
-            className="min-h-[44px] px-3.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Nouvelle</span>
-          </button>
-        </div>
-
-        {missions.length > 1 && (
-          <div className="relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              value={missionSearch}
-              onChange={(e) => setMissionSearch(e.target.value)}
-              placeholder="Rechercher une mission, un client, une ville..."
-              className="w-full min-h-[44px] pl-10 pr-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
-            />
-          </div>
-        )}
-
-        {isLoadingMissions ? (
-          <div className="space-y-2.5">
-            <div className="h-16 rounded-xl bg-slate-100 animate-pulse" />
-            <div className="h-16 rounded-xl bg-slate-100 animate-pulse" />
-          </div>
-        ) : sortedAndFilteredMissions.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center space-y-3">
-            <p className="text-sm font-medium text-slate-700">
-              {missions.length === 0
-                ? 'Aucune mission enregistrée pour le moment.'
-                : 'Aucune mission ne correspond à votre recherche.'}
-            </p>
-            <button
-              type="button"
-              onClick={onOpenNewMission}
-              className="min-h-[44px] px-4 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Créer ma première mission</span>
-            </button>
-          </div>
-        ) : (
-          <div className="divide-y divide-slate-100 max-h-80 overflow-y-auto -mx-2 px-2">
-            {sortedAndFilteredMissions.map((mission) => {
-              const isSelected = mission.id === selectedMissionId;
-              const stats = missionStats[mission.id];
-              return (
-                <button
-                  key={mission.id}
-                  type="button"
-                  onClick={() => onSelectMissionId(mission.id)}
-                  className={`w-full min-h-[60px] py-3 px-3 rounded-xl text-left flex items-center justify-between gap-3 transition-colors ${
-                    isSelected
-                      ? 'bg-blue-50 text-slate-900 ring-1 ring-blue-600'
-                      : 'hover:bg-slate-50 text-slate-900'
-                  }`}
-                >
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold truncate">{mission.name}</p>
-                    <p className="text-xs font-semibold text-slate-600 truncate mt-0.5">
-                      {mission.client}
-                    </p>
-                    <p className="text-[11px] text-slate-500 truncate mt-0.5">
-                      {mission.address}
-                    </p>
-                    {stats && stats.tripCount > 0 && (
-                      <p className="text-[11px] font-mono tabular-nums text-slate-400 mt-0.5">
-                        {stats.tripCount} {stats.tripCount > 1 ? 'trajets' : 'trajet'}
-                        {` · ${stats.totalKm.toLocaleString('fr-FR')} km au total`}
-                        {stats.currentMonthKm > 0
-                          ? ` · ${stats.currentMonthKm.toLocaleString('fr-FR')} km ce mois`
-                          : ''}
-                      </p>
-                    )}
-                  </div>
-                  <ChevronRight
-                    className={`w-4 h-4 shrink-0 ${
-                      isSelected ? 'text-blue-700' : 'text-slate-300'
-                    }`}
-                  />
-                </button>
-              );
-            })}
-          </div>
-        )}
+      <div className="lg:col-span-6 min-w-0">
+        <MissionPicker
+          missions={missions}
+          missionStats={missionStats}
+          selectedMissionId={selectedMissionId}
+          onSelectMissionId={onSelectMissionId}
+          onOpenNewMission={onOpenNewMission}
+          isLoadingMissions={isLoadingMissions}
+        />
       </div>
 
-      <div className="lg:col-span-6 min-w-0 space-y-4">
+      <div ref={capturePanelRef} className="lg:col-span-6 min-w-0 space-y-4 scroll-mt-20">
         {selectedMission ? (
           <>
             <div className="bg-white border border-slate-200 rounded-2xl p-4 flex items-center justify-between gap-3">

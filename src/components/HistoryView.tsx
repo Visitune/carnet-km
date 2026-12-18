@@ -370,7 +370,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                         className="min-h-[40px] px-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-medium text-slate-700 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
                       >
                         <Camera className="w-3.5 h-3.5 text-slate-500" />
-                        <span>Départ</span>
+                        <span className="hidden sm:inline">Départ</span>
                       </a>
                     )}
                     {trip.endPhotoUrl && (
@@ -381,7 +381,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                         className="min-h-[40px] px-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-medium text-slate-700 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
                       >
                         <Camera className="w-3.5 h-3.5 text-slate-500" />
-                        <span>Arrivée</span>
+                        <span className="hidden sm:inline">Arrivée</span>
                       </a>
                     )}
                     {onRepeatTrip && (
@@ -392,7 +392,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                         className="min-h-[40px] px-2.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold inline-flex items-center gap-1 transition-colors whitespace-nowrap"
                       >
                         <RotateCw className="w-3.5 h-3.5" />
-                        <span>Refaire</span>
+                        <span className="hidden sm:inline">Refaire</span>
                       </button>
                     )}
                     {onEditTrip && (
@@ -403,7 +403,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                         className="min-h-[40px] px-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1 transition-colors whitespace-nowrap"
                       >
                         <Pencil className="w-3.5 h-3.5" />
-                        <span>Modifier</span>
+                        <span className="hidden sm:inline">Modifier</span>
                       </button>
                     )}
                     {onDeleteTrip && (
@@ -414,7 +414,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                         className="min-h-[40px] px-2.5 rounded-xl border border-red-100 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-semibold inline-flex items-center gap-1 transition-colors whitespace-nowrap"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
-                        <span>Supprimer</span>
+                        <span className="hidden sm:inline">Supprimer</span>
                       </button>
                     )}
                   </div>

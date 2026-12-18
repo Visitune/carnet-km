@@ -1,15 +1,13 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ExternalLink,
   MapPin,
-  Navigation,
-  Pencil,
   Plus,
   Search,
-  Trash2,
 } from 'lucide-react';
 import { AddressAutocompleteMap } from './AddressAutocompleteMap';
-import type { MissionUsageStats } from '../lib/tripStats';
+import { MissionRow } from './MissionPicker';
+import { normalizeText, type MissionUsageStats } from '../lib/tripStats';
 import type { Mission } from '../types';
 
 interface MissionsViewProps {
@@ -33,15 +31,14 @@ export const MissionsView: React.FC<MissionsViewProps> = ({
 }) => {
   const [search, setSearch] = useState('');
   const [previewMissionId, setPreviewMissionId] = useState<string | null>(null);
+  const [showPreviewMap, setShowPreviewMap] = useState(false);
 
   const sortedAndFiltered = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = normalizeText(search.trim());
     const list = q
       ? missions.filter(
           (m) =>
-            m.name.toLowerCase().includes(q) ||
-            m.client.toLowerCase().includes(q) ||
-            m.address.toLowerCase().includes(q)
+            normalizeText(`${m.name} ${m.client} ${m.address} ${m.placeId}`).includes(q)
         )
       : [...missions];
 
@@ -61,6 +58,10 @@ export const MissionsView: React.FC<MissionsViewProps> = ({
       null,
     [sortedAndFiltered, previewMissionId]
   );
+
+  useEffect(() => {
+    setShowPreviewMap(false);
+  }, [previewMission?.id]);
 
   return (
     <div className="space-y-5">
@@ -86,10 +87,13 @@ export const MissionsView: React.FC<MissionsViewProps> = ({
           <div className="relative">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
-              type="text"
+              type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Filtrer par nom, client ou adresse..."
+              placeholder="Filtrer par nom, client ou adresse…"
+              aria-label="Filtrer les missions par nom, client ou adresse"
+              autoComplete="off"
+              enterKeyHint="search"
               className="w-full min-h-[44px] pl-10 pr-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
             />
           </div>
@@ -116,73 +120,17 @@ export const MissionsView: React.FC<MissionsViewProps> = ({
                 const isActive = previewMission?.id === mission.id;
                 const stats = missionStats[mission.id];
                 return (
-                  <div
+                  <MissionRow
                     key={mission.id}
-                    className={`py-3.5 px-2.5 rounded-xl transition-colors ${
-                      isActive ? 'bg-slate-50' : ''
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <button
-                        type="button"
-                        onClick={() => setPreviewMissionId(mission.id)}
-                        className="flex-1 min-w-0 text-left min-h-[44px]"
-                      >
-                        <p className="text-sm font-bold text-slate-900 truncate">
-                          {mission.name}
-                        </p>
-                        <p className="text-xs font-semibold text-slate-600 mt-0.5 truncate">
-                          {mission.client}
-                        </p>
-                        <p className="text-[11px] text-slate-500 mt-0.5 truncate">
-                          {mission.address}
-                        </p>
-                        {stats && stats.tripCount > 0 && (
-                          <p className="text-[11px] font-mono tabular-nums text-slate-500 mt-1">
-                            {stats.tripCount} {stats.tripCount > 1 ? 'trajets' : 'trajet'}
-                            <span aria-hidden="true"> · </span>
-                            {stats.totalKm.toLocaleString('fr-FR')} km au total
-                            {stats.currentMonthKm > 0 && (
-                              <>
-                                <span aria-hidden="true"> · </span>
-                                <span className="text-blue-700 font-semibold">
-                                  {stats.currentMonthKm.toLocaleString('fr-FR')} km ce mois
-                                </span>
-                              </>
-                            )}
-                          </p>
-                        )}
-                      </button>
-
-                      <div className="flex items-center gap-1 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => onStartTripWithMission(mission)}
-                          title="Démarrer un trajet"
-                          className="min-h-[44px] px-3 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
-                        >
-                          <Navigation className="w-3.5 h-3.5" />
-                          <span>Trajet</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onEditMission(mission)}
-                          aria-label={`Modifier ${mission.name}`}
-                          className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors"
-                        >
-                          <Pencil className="w-4 h-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onDeleteMission(mission)}
-                          aria-label={`Supprimer ${mission.name}`}
-                          className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </div>
-                  </div>
+                    mission={mission}
+                    stats={stats}
+                    selected={isActive}
+                    onSelect={() => setPreviewMissionId(mission.id)}
+                    onStart={onStartTripWithMission}
+                    onEdit={onEditMission}
+                    onDelete={onDeleteMission}
+                    showStats
+                  />
                 );
               })}
             </div>
@@ -194,7 +142,7 @@ export const MissionsView: React.FC<MissionsViewProps> = ({
             <>
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="text-xs font-semibold text-slate-500">Aperçu carte</p>
+                  <p className="text-xs font-semibold text-slate-500">Détail mission</p>
                   <h3 className="text-base font-bold text-slate-900 truncate mt-0.5">
                     {previewMission.name}
                   </h3>
@@ -223,12 +171,23 @@ export const MissionsView: React.FC<MissionsViewProps> = ({
                 </a>
               </div>
 
-              <AddressAutocompleteMap
-                initialAddress={previewMission.address}
-                initialPlaceId={previewMission.placeId}
-                onSelectAddress={() => {}}
-                readOnlyMap={true}
-              />
+              {showPreviewMap ? (
+                <AddressAutocompleteMap
+                  initialAddress={previewMission.address}
+                  initialPlaceId={previewMission.placeId}
+                  onSelectAddress={() => {}}
+                  readOnlyMap={true}
+                />
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setShowPreviewMap(true)}
+                  className="w-full min-h-[48px] rounded-xl border border-dashed border-slate-300 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700 inline-flex items-center justify-center gap-2 transition-colors"
+                >
+                  <MapPin className="w-4 h-4 text-blue-700" />
+                  <span>Afficher la carte de cette mission</span>
+                </button>
+              )}
             </>
           ) : (
             <div className="py-10 text-center text-xs text-slate-500">
